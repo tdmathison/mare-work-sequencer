@@ -1047,7 +1047,7 @@
     "binary": false,
     "collection": null,
     "summary": "Start VirusTotal assessment",
-    "description": "Queues existing VirusTotal file report lookups for valid MD5, SHA1 and SHA256 indicators across all saved sections. Requires Case read and update, Indicator read and write, and an enabled personal VirusTotal Assessment feature with a readable saved credential.\n\nRequired role permission: indicators:write.\n\nContent edits require Malware Analysis or Packaging & Delivery stage and an active owner when ownership is mandatory.\n\nExecute affects real application data. Nothing executes automatically."
+    "description": "Queues existing VirusTotal file report lookups for valid standalone and filename-composite MD5, SHA1 and SHA256 indicators across all saved sections. Requires Case read and update, Indicator read and write, and an enabled personal VirusTotal Assessment feature with a readable saved credential.\n\nRequired role permission: indicators:write.\n\nContent edits require Malware Analysis or Packaging & Delivery stage and an active owner when ownership is mandatory.\n\nExecute affects real application data. Nothing executes automatically."
   },
   {
     "resource": "notes",

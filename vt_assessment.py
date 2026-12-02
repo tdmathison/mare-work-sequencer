@@ -49,24 +49,41 @@ def is_hex(value, length):
     return isinstance(value, str) and re.fullmatch(r'[0-9a-f]{%d}' % length, value) is not None
 
 
-NO_HASHES = 'No supported file hashes were found in this case. VirusTotal Assessment supports MD5, SHA1, and SHA256 indicators.'
+NO_HASHES = ('No supported file hashes were found in this case. VirusTotal Assessment supports '
+             'MD5, SHA1, and SHA256 indicators, including filename composites.')
+
+
+def file_hash_algorithm(kind):
+    algorithm = (kind or '').removeprefix('filename|')
+    return algorithm if algorithm in HASH_LENGTHS else None
+
+
+def extract_file_hash(indicator_type, value):
+    """Return the algorithm and normalized hash, or None for unsupported types."""
+    kind = canonical_type(indicator_type)
+    algorithm = file_hash_algorithm(kind)
+    if not algorithm:
+        return None
+    if kind != algorithm:
+        filename, separator, value = value.rpartition('|')
+        if not separator or not filename.strip():
+            raise ValueError('Invalid filename and hash composite.')
+    value = value.strip().lower()
+    if not is_hex(value, HASH_LENGTHS[algorithm]):
+        raise ValueError('Invalid file hash.')
+    return algorithm, value
 
 
 def observable(row):
-    kind = canonical_type(row[0])
-    if kind in HASH_LENGTHS:
-        value = row[1].strip().lower()
-        if not is_hex(value, HASH_LENGTHS[kind]):
-            raise ValueError('Invalid file hash.')
-        return 'files', value
-    return None
+    file_hash = extract_file_hash(row[0], row[1])
+    return ('files', file_hash[1]) if file_hash else None
 
 
 def legacy_observable(row):
     """Resolve historical network report associations for portable archives."""
-    if canonical_type(row[0]) in HASH_LENGTHS:
-        return observable(row)
     kind = canonical_type(row[0])
+    if file_hash_algorithm(kind):
+        return observable(row)
     raw_kind = row[0].strip().lower()
     if kind in ('ip-src', 'ip-dst') or raw_kind in IP_ALIASES:
         version, address = components('ip-src', row[1])
@@ -470,7 +487,7 @@ def register_vt_assessment(app, db, case, now):
                     data['sha256'] = data['url'].rsplit('/', 1)[-1]
             if key:
                 data['lookup_hash'] = key[1]
-                data['hash_type'] = canonical_type(entry['type'])
+                data['hash_type'] = file_hash_algorithm(canonical_type(entry['type']))
                 if (identifier, key[1]) in queued:
                     data['status'] = 'pending' if active else 'failed'
                     if not active:

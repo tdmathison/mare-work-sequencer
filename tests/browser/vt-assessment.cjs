@@ -127,7 +127,7 @@ async function main() {
   const hash = "a".repeat(64);
   const endpoint = base + "/cases/1/indicators";
   const saved = await page.request.post(endpoint, {
-    form: { csrf, revision: "0", rows: JSON.stringify([["sha256", hash, "Fixture"], ["md5", "b".repeat(32), ""],
+    form: { csrf, revision: "0", rows: JSON.stringify([["filename|sha256", "with space|fixture.exe| " + hash.toUpperCase() + " ", "Fixture"], ["filename|md5", "missing.exe|" + "b".repeat(32), ""],
       ["sha1", "c".repeat(40), ""], ["sha256", "invalid", ""], ["domain", "example.com", ""]]) },
   });
   assert.equal(saved.status(), 200);
@@ -144,7 +144,7 @@ async function main() {
   const { sections } = await saved.json();
   const section = sections[0];
   const indicator = {
-    indicator_id: section.row_meta[0].id, type: "sha256", value: hash, description: "Fixture",
+    indicator_id: section.row_meta[0].id, type: section.rows[0][0], value: section.rows[0][1], description: "Fixture",
     section_id: section.id, section: section.title,
   };
   const report = `https://www.virustotal.com/gui/file/${hash}`;

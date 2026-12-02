@@ -8,7 +8,7 @@ import pytest
 
 from case_tlp import METADATA
 
-from app import app, db
+from app import app, build_archive, db, package
 from test_indicators import setup
 import vt_assessment
 
@@ -67,6 +67,25 @@ def test_normalization_and_report_lookup():
             vt_assessment.observable(row)
 
 
+@pytest.mark.parametrize(('kind', 'value', 'algorithm', 'expected'), [
+    ('filename|md5', 'payload.exe|' + MD5, 'md5', MD5),
+    ('FILENAME|SHA1', 'sample name.exe|' + SHA1.upper(), 'sha1', SHA1),
+    ('Filename + SHA-256', 'folder name|payload.exe|  ' + SHA256.upper() + ' ', 'sha256', SHA256),
+])
+def test_extract_composite_file_hash(kind, value, algorithm, expected):
+    assert vt_assessment.extract_file_hash(kind, value) == (algorithm, expected)
+    assert vt_assessment.observable((kind, value)) == ('files', expected)
+
+
+@pytest.mark.parametrize('value', [
+    MD5, '|' + MD5, '  |' + MD5, 'name.exe|', 'name.exe|   ',
+    'name.exe|' + ('z' * 32), 'name.exe|' + MD5[:-1], 'name.exe|' + SHA1,
+])
+def test_malformed_composite_file_hash(value):
+    with pytest.raises(ValueError):
+        vt_assessment.extract_file_hash('filename|md5', value)
+
+
 def test_error_and_availability_handling():
     server = VirusTotal()
     key = ('domains', 'example.com')
@@ -109,12 +128,39 @@ def test_case_assessment_report_identity_and_backup(monkeypatch):
     path = base + '/vt-assessment'
     sections = [
         {'id': 'default', 'title': 'Initial', 'description': '',
-         'rows': [['md5', MD5, 'original'], ['text', 'note', 'context']]},
+         'rows': [['md5', MD5, 'original'], ['filename|md5', 'one.exe|' + MD5, ''], ['text', 'note', 'context']]},
         {'id': 'network', 'title': 'Network', 'description': '',
-         'rows': [['sha256', SHA256, 'alias'], ['domain', 'example[.]com', 'defanged']]},
+         'rows': [['sha256', SHA256, 'alias'], ['domain', 'example[.]com', 'defanged'],
+                  ['FILENAME|MD5', 'two|sample file.exe| ' + MD5.upper() + ' ', 'composite'],
+                  ['filename|sha1', 'three.exe|' + SHA1, ''],
+                  ['filename|sha256', 'four.exe|' + SHA256, ''],
+                  ['filename|sha256', 'invalid.exe|' + MD5, 'invalid composite']]},
     ]
     saved = post(base, revision='0', sections=json.dumps(sections)).json
-    assert client.get(path).json['eligible'] == 2
+    assert client.get(path).json['eligible'] == 6
+    initial = client.get(path).json['integrations']
+    composite = saved['sections'][1]['row_meta'][2]['id']
+    malformed = saved['sections'][1]['row_meta'][5]['id']
+    assert initial[composite]['status'] == 'not_assessed'
+    assert initial[malformed]['status'] == 'invalid'
+    # An installation may already have a historical assessment that skipped this row.
+    with app.app_context(), db() as connection:
+        connection.execute(
+            'INSERT INTO vt_assessments VALUES(?,?,?,?,?,?,?,?,?,?)',
+            ('prior-job', cid, 'analyst', 'completed', '2026-01-01T00:00:00Z', time.time(), 0, 1, None, None),
+        )
+        stored_type, stored_value, _ = saved['sections'][1]['rows'][2]
+        connection.execute('INSERT INTO vt_assessment_results VALUES(?,?,?)', (
+            'prior-job', 0, json.dumps({'indicator_id': composite, 'type': stored_type, 'value': stored_value,
+                                       'state': 'unsupported', 'lookup_hash': None}),
+        ))
+    assert client.get(path).json['assessment']['unsupported'] == 1
+    csv_path = package(cid) / 'iocs/indicators.csv'
+    csv_before = csv_path.read_bytes()
+    with app.app_context():
+        standard, name = build_archive(cid, 'standard')
+        with standard, zipfile.ZipFile(standard) as zipped:
+            standard_csv_before = zipped.read(name + '/iocs/indicators.csv')
     with app.app_context(), db():
         db().execute("DELETE FROM role_permissions WHERE role_name='User' AND permission='indicators:write'")
     assert post(path).status_code == 403
@@ -125,14 +171,25 @@ def test_case_assessment_report_identity_and_backup(monkeypatch):
     result = wait_for_assessment(client, path)
     job = result['assessment']
     assert job['status'] == 'completed', job
-    assert (job['total'], job['processed'], job['matches'], job['unsupported']) == (4, 4, 2, 2)
+    assert (job['total'], job['processed'], job['matches'], job['unsupported']) == (9, 9, 6, 2)
+    assert (job['unique_assessed'], job['unique_found'], job['invalid']) == (3, 3, 1)
     assert (job['downloadable'], job['unverified']) == (0, 1)
     assert len(job['samples']) == 1
     assert {item['section'] for item in job['samples'][0]['indicators']} == {'Initial', 'Network'}
     assert server.requests == [('GET', 'files/' + MD5)]
-    assert len(result['integrations']) == 2
+    assert len(result['integrations']) == 7
+    found = result['integrations'][composite]
+    assert found['status'] == 'found'
+    assert found['hash_type'] == 'md5' and found['lookup_hash'] == MD5
+    assert found['sha256'] == SHA256 and found['url'].endswith('/gui/file/' + SHA256)
+    assert found['value'] == saved['sections'][1]['rows'][2][1]
     assert 'test-key-kept-on-server' not in json.dumps(result)
     assert client.get(base).json == saved
+    assert csv_path.read_bytes() == csv_before
+    with app.app_context():
+        standard, name = build_archive(cid, 'standard')
+        with standard, zipfile.ZipFile(standard) as zipped:
+            assert zipped.read(name + '/iocs/indicators.csv') == standard_csv_before
 
     changed = saved['sections']
     changed[0]['rows'][0][2] = 'edited description'
@@ -145,7 +202,7 @@ def test_case_assessment_report_identity_and_backup(monkeypatch):
         service = app.extensions['case_sync']
         meta = service.metadata(cid)
         records = service.validate(meta)[7]
-        assert len(records) == 2
+        assert len(records) == 6
         # Restore associations into a fresh case identity without restoring jobs.
         new_id = db().execute(
             "INSERT INTO cases(number,name,created,stage) VALUES('VT-RESTORE','Restored','2026',1)"
@@ -163,7 +220,7 @@ def test_case_assessment_report_identity_and_backup(monkeypatch):
     with zipfile.ZipFile(io.BytesIO(archive.data)) as zipped:
         metadata_path = next(name for name in zipped.namelist() if name.endswith('/case-data.json'))
         metadata = json.loads(zipped.read(metadata_path))
-        assert len(metadata['vt_indicator_reports']) == 2
+        assert len(metadata['vt_indicator_reports']) == 6
         assert 'test-key-kept-on-server' not in json.dumps(metadata)
 
     from sync_helpers import apply_preview, other_destination

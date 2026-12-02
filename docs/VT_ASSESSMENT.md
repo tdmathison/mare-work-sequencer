@@ -7,14 +7,24 @@ shows the case number, title, eligible row count, and most recent assessment.
 indicator sections. The job continues when you close the modal. Return to the
 same case to check its progress.
 
-Assessment accepts MD5, SHA1, and SHA256 file hashes from every saved
-indicator section. It trims surrounding whitespace and ignores hexadecimal
+Assessment accepts standalone `md5`, `sha1`, and `sha256` and their
+`filename|md5`, `filename|sha1`, and `filename|sha256` forms from every saved
+indicator section. Type names follow the existing case-insensitive indicator
+catalog. For a composite such as
+`folder name|payload.exe|44d88612fea8a8f36de82e1278abb02f`, only the portion
+after the last pipe is sent. A composite requires a nonblank filename and a
+valid hash. MD5, SHA1, and SHA256 must contain exactly 32, 40, and 64
+hexadecimal characters respectively. It trims surrounding whitespace and ignores hexadecimal
 case for requests to `GET /api/v3/files/{hash}`. The original values stay in
 their rows. Other indicator types are skipped. Malformed supported hashes are
-counted as invalid, and no request is made for them.
+counted as invalid, and no request is made for them. The last-pipe parsing
+applies to VT Assessment. STIX export still requires a single separator for
+these composite values.
 
 The summary separates eligible indicator rows from unique normalized hashes
-assessed. Duplicate hashes and aliases returned by VirusTotal share results.
+assessed. Standalone and composite rows containing the same normalized hash share a
+lookup. Hash aliases returned by VirusTotal can also share results. Each
+original indicator row retains its VT status icon.
 The file table groups found matches by canonical SHA256 and preserves each
 source row. **Unverified** means the report did not establish download
 eligibility. [VirusTotal file attributes](https://docs.virustotal.com/reference/files)
