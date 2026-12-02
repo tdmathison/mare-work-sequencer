@@ -30,7 +30,7 @@
   });
   const shell=document.querySelector('.settings-shell'),dialog=document.getElementById('settings-unsaved');
   if(!shell||!dialog)return;
-  const forms=[...shell.querySelectorAll('form')].filter(form=>form.method.toLowerCase()==='post');
+  const forms=[...shell.querySelectorAll('form')].filter(form=>form.method.toLowerCase()==='post'&&!form.hasAttribute('data-settings-nonmutating'));
   function fingerprint(form) {
     return JSON.stringify([...new FormData(form)].filter(([key])=>key!=='settings_next').map(([key,value])=>[key,value instanceof File?[value.name,value.size,value.name?value.lastModified:0]:value]));
   }

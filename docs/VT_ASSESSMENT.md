@@ -160,22 +160,10 @@ restore report links and omit assessment jobs and credentials.
   `indicators.vt_assessment(case_id)` and
   `indicators.start_vt_assessment(case_id)`.
 
-## MARE Tool and sample submission
+## DropZone review and sample submission
 
-This implementation covers report assessment. Sample acquisition, DropZone
-storage, and JoeSandbox submission are pending. MWS had no transfer
-configuration for those integrations. The neighboring MARE Tool checkout
-provides `VirusTotalClient.download_hash_as_protected_zip`,
-`DropZoneClient.upload`, and `JbxClient.submit_file`. The first two return a
-local archive and upload metadata respectively. The JoeSandbox adapter invokes
-the vendor CLI and returns stdout. The installed vendor CLI emits JSON, but
-the MARE Tool adapter lacks a bounded service API that returns a validated
-receipt, reconciles uncertain submissions, and resolves authorized report links.
-
-The remaining cross-repository work is to expose a shared non-interactive
-service under server configuration, verify the expected SHA256 from the
-protected archive without extracting to a public location, and provide
-structured submission, reconciliation, and report-status results. MWS still
-needs a configured transfer policy and the authorized DropZone viewing
-mechanism before it can use that service. MARE Tool and DropZone were inspected
-locally and left unchanged. No live provider calls were used for verification.
+VT Assessment retrieves file reports and records matches. The DropZone
+panel can verify a personal token and review saved VT matches without
+starting another assessment. MWS uses independent REST integration code.
+See [verified DropZone capabilities and transfer prerequisites](DROPZONE.md)
+for archive password semantics and the remaining transfer work.

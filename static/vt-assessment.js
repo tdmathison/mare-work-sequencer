@@ -3,6 +3,8 @@
   const dialog = document.getElementById("vt-assessment-dialog");
   if (!root) return;
 
+  const dropzoneTrigger = document.getElementById("dropzone-submit-trigger");
+
   const trigger = document.getElementById("vt-assessment-trigger");
   const open = document.getElementById("vt-assessment-open");
   const reason = document.getElementById("vt-assessment-reason");
@@ -41,12 +43,28 @@
     for (const cell of root.querySelectorAll(".indicator-integrations")) {
       const report = integrations[cell.dataset.indicatorId];
       if (report?.type === cell.dataset.type && report.value === cell.dataset.value && tooltip[report.status]) {
-        const icon = badge(report);
-        if (!cell.firstChild?.isEqualNode(icon)) cell.replaceChildren(icon);
+        const icons = [badge(report)];
+        const outcome = window.MareDropzoneOutcome?.(report.sha256, cell.dataset.indicatorId);
+        if (outcome || (dropzoneTrigger && window.MareDropzoneCandidate?.(report))) {
+          const state = outcome?.state;
+          const style = {
+            Queued: "pending", Validating: "pending", Processing: "pending", Completed: "found",
+            Failed: "failed", Interrupted: "failed", Cancelled: "not_assessed",
+          }[state] || "not_assessed";
+          const tooltip = state === "Completed" ? "Submitted to DropZone. A browser report link is unavailable." :
+            outcome ? [outcome.state, outcome.error].filter(Boolean).join(". ") :
+            "Found in VirusTotal. Not submitted to DropZone.";
+          icons.push(window.MareIntegrationIcon({ integration: "dz", label: "DZ", status: style, tooltip }));
+        }
+        const currentIcons = [...cell.children];
+        if (currentIcons.length !== icons.length || icons.some((icon, index) => !icon.isEqualNode(currentIcons[index]))) {
+          cell.replaceChildren(...icons);
+        }
       } else {
         cell.replaceChildren();
       }
     }
+
   }
 
   async function refreshLinks() {
@@ -64,6 +82,7 @@
   }
 
   root.addEventListener("indicator-rows-rendered", renderLinks);
+  root.addEventListener("dropzone-status-updated", renderLinks);
   root.addEventListener("indicators-saved", dialog ? refresh : refreshLinks);
   if (!dialog) {
     refreshLinks();

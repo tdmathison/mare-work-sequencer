@@ -298,8 +298,8 @@ class CaseSync:
 
         @app.before_request
         def start_sync_transaction():
-            # The connection test reserves its own quota transaction before contacting VirusTotal.
-            if request.endpoint == "test_vt_connection":
+            # Integration connection tests and independent settings writes manage their own transactions.
+            if request.endpoint in ("test_vt_connection", "test_dropzone_connection", "save_dropzone_settings", "dropzone_jobs", "cancel_dropzone_job"):
                 return
             mutating = request.method in ("POST", "PUT", "PATCH", "DELETE")
             case_page = bool(

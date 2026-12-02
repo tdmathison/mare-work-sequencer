@@ -131,7 +131,11 @@ def register_user_features(app, db, now, audit):
 
     @app.get('/settings/features')
     def account_features():
-        response = make_response(render_template('user_features.html', vt_feature=public_settings(db(), g.user)))
+        from dropzone import public_settings as dropzone_settings
+
+        response = make_response(render_template(
+            'user_features.html', vt_feature=public_settings(db(), g.user), dropzone_feature=dropzone_settings(db(), g.user)
+        ))
         response.headers['Cache-Control'] = 'no-store'
         return response
 

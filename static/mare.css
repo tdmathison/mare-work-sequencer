@@ -1069,7 +1069,7 @@ input.indicator-type-input::-webkit-calendar-picker-indicator { opacity:0; }
 /* Automatic package disposition reuses the former unresolved indicator. */
 .readiness-icon.empty{color:var(--muted)}
 
-#vt-assessment-dialog{box-sizing:border-box;width:min(96vw,1120px);max-width:1120px;max-height:90vh;overflow:auto}
+.indicator-assessment-dialog{box-sizing:border-box;width:min(96vw,1120px);max-width:1120px;max-height:90vh;overflow:auto}
 #vt-assessment-progress{white-space:pre-line}
 #vt-assessment-results th button{margin:0;padding:0;background:none;border:0;color:inherit;text-decoration:underline}
 #vt-assessment-results td button{margin:0 0 0 6px;padding:1px 4px;font-size:12px}
@@ -1077,3 +1077,13 @@ input.indicator-type-input::-webkit-calendar-picker-indicator { opacity:0; }
 #vt-assessment-results td:nth-child(2){width:17%}
 #vt-assessment-results .indicator-table th{width:auto}
 #vt-assessment-results td{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+#dropzone-selection{overflow-wrap:anywhere}
+#dropzone-selection-results table{min-width:880px;text-align:left}
+#dropzone-selection-results th:first-child{width:4.5rem}
+#dropzone-selection-results th:nth-child(2){width:33rem}
+#dropzone-selection-results th:nth-child(3){width:auto}
+#dropzone-selection-results th:last-child{width:8rem}
+#dropzone-selection-results td:nth-child(2),#dropzone-selection-results td:last-child{white-space:nowrap}
+#dropzone-selection-results td:nth-child(2){font-family:monospace;font-size:0.875rem}
+#dropzone-selection-results li{overflow-wrap:anywhere}

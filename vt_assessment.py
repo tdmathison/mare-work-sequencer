@@ -17,10 +17,9 @@ from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlsplit
-from urllib.request import (HTTPSHandler, HTTPRedirectHandler, Request, build_opener as urllib_opener,
-                            getproxies, proxy_bypass)
+from urllib.request import Request, getproxies, proxy_bypass
 
-import certifi
+from integration_http import TrustConfigurationError, build_opener
 
 from flask import abort, flash, g, redirect, url_for
 
@@ -120,33 +119,6 @@ def snapshot(sections, resolve=observable):
                 yield entry, None, {'state': 'invalid'}
                 continue
             yield entry, key, None if key else {'state': 'unsupported'}
-
-
-class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
-class TrustConfigurationError(ValueError):
-    pass
-
-
-def build_opener():
-    bundle = next((os.environ[name] for name in (
-        'REQUESTS_CA_BUNDLE', 'CURL_CA_BUNDLE', 'SSL_CERT_FILE'
-    ) if os.environ.get(name)), None)
-    try:
-        if bundle:
-            # Explicit trust bundles take precedence over the bundled defaults.
-            trust = {'capath': bundle} if os.path.isdir(bundle) else {'cafile': bundle}
-            context = ssl.create_default_context(**trust)
-        else:
-            context = ssl.create_default_context()
-            context.load_verify_locations(cafile=certifi.where())
-    except (OSError, ValueError):
-        raise TrustConfigurationError() from None
-    # urllib installs the standard environment-aware ProxyHandler by default.
-    return urllib_opener(HTTPSHandler(context=context), NoRedirect)
 
 
 def api_error_code(error):
@@ -523,11 +495,14 @@ def register_vt_assessment(app, db, case, now):
                 record_attempt(db(), job['case_id'], row, ('files', row['lookup_hash']),
                                {'state': 'error', 'message': reason}, now(), job['actor'])
 
+    def saved_integrations(cid):
+        job = latest(cid)
+        return integrations(cid, list(snapshot(load_table(db, cid)['sections'])), job, job_rows(job))
+
     def reports(cid):
         check_read()
         case(cid)
-        job = latest(cid)
-        return {'integrations': integrations(cid, list(snapshot(load_table(db, cid)['sections'])), job, job_rows(job))}, 200, {
+        return {'integrations': saved_integrations(cid)}, 200, {
             'Cache-Control': 'no-store'
         }
 
@@ -793,4 +768,4 @@ def register_vt_assessment(app, db, case, now):
     app.add_url_rule('/cases/<int:cid>/indicators/vt-reports', 'vt_report_links', reports)
     app.add_url_rule('/cases/<int:cid>/indicators/vt-assessment', 'vt_assessment_status', status)
     app.add_url_rule('/cases/<int:cid>/indicators/vt-assessment', 'vt_assessment_start', start, methods=['POST'])
-    return status, start
+    return status, start, saved_integrations

@@ -1,0 +1,50 @@
+{% from 'base.html' import token %}
+{% from 'components/toggle_switch.html' import switch %}
+{% from 'components/feature_panel.html' import feature_panel %}
+{% call feature_panel('dropzone-feature', 'DropZone',
+        'Configure an approved DropZone destination and verify your personal API token.', 'dropzone-description') %}
+    <form class="feature-preference" method="post" action="{{url_for('save_dropzone_feature')}}">{{token(csrf)}}
+        <input type="hidden" name="enabled" value="0">
+        {{ switch('dropzone-switch', 'enabled', 'Enable DropZone', checked=dropzone_feature.enabled,
+                  status=true, describedby='dropzone-description') }}
+        <button>Save feature setting</button>
+    </form>
+    <p class="muted">Connection testing and file review are available. Sample transfers require an authorized integration provider.</p>
+    {% if dropzone_feature.error %}<p role="status">{{dropzone_feature.error}}</p>{% endif %}
+    <form class="feature-field" id="dropzone-settings" method="post" action="{{url_for('save_dropzone_settings')}}">{{token(csrf)}}
+        <input type="hidden" name="operation" value="save">
+        <fieldset {% if not dropzone_feature.enabled %}disabled{% endif %}>
+            <label>DropZone Server Address
+                <input type="text" name="address" maxlength="500" inputmode="url"
+                       value="{{dropzone_feature.address}}" autocomplete="off">
+            </label>
+            <label>Archive Password
+                <input id="dropzone-archive-password" type="password" name="archive_password" maxlength="128"
+                       autocomplete="new-password" aria-describedby="dropzone-password-help dropzone-password-status"
+                       {% if dropzone_feature.archive_password_configured %}placeholder="••••••••"{% endif %}>
+            </label>
+            <p id="dropzone-password-status">{{'Configured' if dropzone_feature.archive_password_configured else 'Not configured (default: infected)'}}</p>
+            <button id="dropzone-show-password" type="button" aria-controls="dropzone-archive-password" aria-pressed="false">Show password</button>
+            <p class="muted" id="dropzone-password-help">Defaults to <code>infected</code>. Reserved for VirusTotal ZIP protection when transfers are implemented. DropZone controls its own storage password. Leave blank to keep the current password.</p>
+            <label>DropZone API Token
+                <input type="password" name="api_token" maxlength="512" autocomplete="new-password"
+                       aria-describedby="dropzone-token-status" {% if dropzone_feature.configured %}placeholder="••••••••"{% endif %}>
+            </label>
+            <p id="dropzone-token-status">{{'Configured' if dropzone_feature.configured else 'Not configured'}}</p>
+            <button>Save DropZone settings</button>
+        </fieldset>
+    </form>
+    <div class="feature-actions">
+        {% if dropzone_feature.configured %}
+        <form method="post" action="{{url_for('save_dropzone_settings')}}">{{token(csrf)}}
+            <input type="hidden" name="operation" value="remove_token">
+            <button {% if not dropzone_feature.enabled %}disabled{% endif %}>Remove API Token</button>
+        </form>
+        {% endif %}
+        <form id="dropzone-connection-test" data-settings-nonmutating method="post" action="{{url_for('test_dropzone_connection')}}">{{token(csrf)}}
+            <button {% if not dropzone_feature.enabled %}disabled{% endif %}>Test Connection</button>
+        </form>
+    </div>
+    <p id="dropzone-connection-result" role="status" aria-live="polite"></p>
+{% endcall %}
+<script defer src="{{url_for('static', filename='dropzone-settings.js')}}"></script>

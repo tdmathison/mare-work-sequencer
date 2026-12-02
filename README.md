@@ -279,6 +279,32 @@ logging credential or indicator values.
 See the [VT Assessment guide](docs/VT_ASSESSMENT.md) for API, backup, and
 assessment-worker details.
 
+## DropZone
+
+The optional **DropZone** panel under **Settings → Features** stores a personal
+API token and archive password using the existing MWS credential encryption
+key. It checks read access to an administrator-approved deployment. HTTPS is
+required by default. For local development, set
+`MWS_DROPZONE_ALLOW_LOCAL_HTTP=true` and add the exact loopback base URL to
+`MWS_DROPZONE_APPROVED_URLS`, for example:
+
+```dotenv
+MWS_DROPZONE_ALLOW_LOCAL_HTTP=true
+MWS_DROPZONE_APPROVED_URLS=http://127.0.0.1:5000/dz
+```
+
+Keep the flag unset or false in production. Local HTTP uses a direct
+loopback connection without redirects or proxies. This exception leaves
+HTTPS certificate validation in place.
+MWS, MARE Tool, and DropZone are independent applications. MWS uses the
+documented REST contract for connection testing and can review saved VT
+matches. The submission lifecycle is exercised with synthetic providers in
+tests. Production has no registered transfer provider. With an approved
+destination and the required permissions, users can review saved matches.
+The connection check confirms read access. Production transfers require an approved provider that
+verifies sample entitlement, upload authorization, and artifact identity. See
+[DropZone setup and transfer capabilities](docs/DROPZONE.md).
+
 ## The core loop
 
 Create a case → collect notes and artifacts → review category readiness → complete the report → review and export the ZIP → close the case after delivery.

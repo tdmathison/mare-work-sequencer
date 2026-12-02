@@ -11,8 +11,9 @@ const real = fs.realpathSync(directory);
 const token = crypto.createHash("sha256").update(real).digest("hex").slice(0, 16);
 const workspace = path.join(path.dirname(real), ".mare-backup-work-" + token);
 const base = "http://127.0.0.1:8841" + (process.env.MWS_BASE_PATH || "");
+const dropzoneAddress = "https://dropzone.example.test/dz";
 const server = spawn(".venv/bin/python", ["tests/browser/server.py"], {
-  env: { ...process.env, MARE_DATA_DIR: directory, MARE_EDITOR_BROWSER_TEST: "1",
+  env: { ...process.env, MWS_DROPZONE_APPROVED_URLS: dropzoneAddress, MARE_DATA_DIR: directory, MARE_EDITOR_BROWSER_TEST: "1",
     MARE_EDITOR_TEST_PORT: "8841", MWS_CREDENTIAL_ENCRYPTION_KEY: crypto.randomBytes(32).toString("base64url") + "=", MARE_EDITOR_TEST_SCRIPT_PREFIX: process.env.MWS_BASE_PATH || "" },
   stdio: ["ignore", "ignore", "pipe"],
 });
@@ -51,6 +52,62 @@ async function main() {
     ["General", "Features", "Users", "Audit", "Import & Export"]);
   await page.locator(".settings-categories").getByRole("link", { name: "Features", exact: true }).click();
   await page.waitForURL(base + "/settings/features");
+  const dropzone = page.locator("#dropzone-feature");
+  const dropzoneSwitch = dropzone.getByRole("switch", { name: "Enable DropZone" });
+  const archivePassword = dropzone.getByLabel("Archive Password", { exact: true });
+  assert.equal(await dropzoneSwitch.isChecked(), false);
+  assert.equal(await archivePassword.isDisabled(), true);
+  await dropzoneSwitch.press("Space");
+  await dropzone.getByRole("button", { name: "Save feature setting" }).click();
+  await page.waitForLoadState("load");
+  assert.equal(await archivePassword.isEnabled(), true);
+  const connectionButton = dropzone.getByRole("button", { name: "Test Connection", exact: true });
+  const connectionResult = page.locator("#dropzone-connection-result");
+  await connectionButton.click();
+  await connectionResult.getByText("Save an approved DropZone server address", { exact: false }).waitFor();
+
+  await archivePassword.fill("temporary-browser-fixture");
+  await dropzone.getByRole("button", { name: "Show password" }).click();
+  assert.equal(await archivePassword.getAttribute("type"), "text");
+  await dropzone.getByRole("button", { name: "Hide password" }).click();
+  assert.equal(await archivePassword.getAttribute("type"), "password");
+  await dropzone.getByLabel("DropZone Server Address").fill(dropzoneAddress);
+  await dropzone.getByLabel("DropZone API Token").fill("dropzone-browser-token-fixture");
+  await dropzone.getByRole("button", { name: "Save DropZone settings" }).click();
+  await dropzone.locator("#dropzone-password-status").getByText("Configured", { exact: true }).waitFor();
+  assert.equal(await archivePassword.inputValue(), "");
+  assert.equal(await archivePassword.getAttribute("placeholder"), "••••••••");
+  assert.equal(await dropzone.getByLabel("DropZone Server Address").inputValue(), dropzoneAddress);
+  await dropzone.getByRole("button", { name: "Save DropZone settings" }).click();
+  await page.waitForLoadState("load");
+  assert.equal(await dropzone.locator("#dropzone-token-status").textContent(), "Configured");
+  const connectionUrl = base + "/account/features/dropzone/test";
+  let connectionRequests = 0;
+  let completeConnection;
+  const waitForConnection = new Promise(resolve => { completeConnection = resolve; });
+  await page.route(connectionUrl, async route => {
+    connectionRequests++;
+    assert.equal(route.request().method(), "POST");
+    assert.equal(route.request().headers().accept, "application/json");
+    assert.match(route.request().postData(), /name="csrf"/);
+    if (connectionRequests === 1) {
+      await waitForConnection;
+      await route.fulfill({ json: { ok: true, message: "DropZone connection verified." } });
+    } else {
+      await route.fulfill({ status: 403, json: { ok: false, message: "The DropZone token requires files:read access." } });
+    }
+  });
+  await connectionButton.click();
+  await connectionResult.getByText("Testing DropZone connection…").waitFor();
+  assert.equal(await dropzone.getByRole("button", { name: "Testing connection…" }).isDisabled(), true);
+  await dropzone.locator("#dropzone-connection-test").evaluate(form => form.requestSubmit());
+  completeConnection();
+  await connectionResult.getByText("DropZone connection verified.").waitFor();
+  assert.equal(connectionRequests, 1);
+  await connectionButton.click();
+  await connectionResult.getByText("The DropZone token requires files:read access.").waitFor();
+  await page.unroute(connectionUrl);
+
   const features = page.locator("#user-features");
   const key = features.getByLabel("VirusTotal API Key");
   assert.equal(await key.isDisabled(), true);
@@ -178,7 +235,7 @@ async function main() {
         }],
       } : null,
       integrations: {
-        ...statusFor(0, pending ? "pending" : started ? "found" : "not_assessed", { url: report }),
+        ...statusFor(0, pending ? "pending" : started ? "found" : "not_assessed", { url: report, sha256: hash }),
         ...statusFor(1, started ? "not_found" : "not_assessed"),
         ...statusFor(2, started ? "failed" : "not_assessed", { message: started ? "Fixture service error." : null }),
         ...statusFor(3, "invalid"),
@@ -201,11 +258,155 @@ async function main() {
   assert.equal(await modal.getByText("<img src=x onerror=alert(1)>", { exact: true }).count(), 1);
   await modal.getByRole("button", { name: "Size", exact: true }).click();
   assert.equal(await modal.getByRole("columnheader", { name: "Size" }).getAttribute("aria-sort"), "ascending");
+  const dialogWidth = await modal.evaluate(element => element.getBoundingClientRect().width);
   await modal.getByRole("button", { name: "Close", exact: true }).click();
   const badge = tableRow.getByRole("link", { name: "VT: Found in VirusTotal. Click to open file report." });
   await badge.waitFor();
   assert.equal(await badge.getAttribute("href"), report);
   assert.equal(await badge.getAttribute("target"), "_blank");
+  const dz = tableRow.getByRole("img", { name: "DZ: Found in VirusTotal. Not submitted to DropZone." });
+  await dz.waitFor();
+  assert.equal(await dz.evaluate(icon => icon.previousElementSibling.dataset.integration), "vt");
+  const dropzoneSubmit = page.getByRole("button", { name: "Submit to DropZone", exact: true });
+  const dropzoneDialog = page.getByRole("dialog", { name: "Review DropZone files" });
+  const reportsUrl = endpoint + "/vt-reports";
+  assert.equal(await dropzoneSubmit.isEnabled(), true);
+  await page.evaluate(url => {
+    const fetch = window.fetch;
+    window.fetch = (input, options) => {
+      if (input !== url) return fetch(input, options);
+      window.fetch = fetch;
+      return new Promise((resolve, reject) => {
+        options.signal.addEventListener("abort", () => {
+          document.getElementById("dropzone-selection").dataset.reviewAborted = "true";
+          reject(new DOMException("Review canceled", "AbortError"));
+        }, { once: true });
+      });
+    };
+  }, await page.locator("#indicator-workspace").getAttribute("data-vt-reports"));
+  await dropzoneSubmit.click();
+  await dropzoneDialog.getByText("Loading saved VirusTotal results…").waitFor();
+  await dropzoneDialog.getByRole("button", { name: /^(Close|Cancel selection)$/ }).click();
+  await page.locator('#dropzone-selection[data-review-aborted="true"]').waitFor({ state: "attached" });
+
+  await dropzoneSubmit.click();
+  await dropzoneDialog.getByText("No eligible saved VirusTotal file results.").waitFor();
+  await dropzoneDialog.getByRole("button", { name: /^(Close|Cancel selection)$/ }).click();
+  await page.route(reportsUrl, route => route.fulfill({ status: 503 }));
+  await dropzoneSubmit.click();
+  await dropzoneDialog.getByText("Could not load saved VirusTotal results.", { exact: false }).waitFor();
+  await dropzoneDialog.getByRole("button", { name: /^(Close|Cancel selection)$/ }).click();
+  await page.unroute(reportsUrl);
+  execFileSync(".venv/bin/python", ["-c",
+    "import json,sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.executemany('INSERT INTO vt_indicator_reports(case_id,indicator_id,observable,report,assessed,actor) VALUES(1,?,?,?,?,?)', [(row_id,json.dumps(['files', fingerprint]),sys.argv[3],'2026-01-01T00:00:00Z','fixture') for row_id,fingerprint in json.loads(sys.argv[2])]); c.commit()",
+    path.join(directory, "workflow.sqlite3"),
+    JSON.stringify([[section.row_meta[0].id, hash], [section.row_meta[1].id, "b".repeat(32)]]), report]);
+  let reviewRequests = 0;
+  const mutationsDuringReview = [];
+  const trackReview = request => {
+    if (request.url().startsWith(base) && !["GET", "HEAD"].includes(request.method())) {
+      mutationsDuringReview.push(request.method());
+    }
+    if (request.url() === reportsUrl) {
+      assert.equal(request.method(), "GET");
+      reviewRequests++;
+    }
+  };
+  page.on("request", trackReview);
+  await dropzoneSubmit.click();
+  await dropzoneDialog.getByRole("cell", { name: hash, exact: true }).waitFor();
+  assert.equal(await dropzoneDialog.locator("tbody tr").count(), 1);
+  assert.equal(await dropzoneDialog.evaluate(element => element.getBoundingClientRect().width), dialogWidth);
+  const hashCell = dropzoneDialog.getByRole("cell", { name: hash, exact: true });
+  assert.equal(await hashCell.getAttribute("title"), hash);
+  assert.equal(await hashCell.evaluate(cell => getComputedStyle(cell).whiteSpace), "nowrap");
+  const scrollRegion = dropzoneDialog.getByRole("region", { name: "DropZone file selection" });
+  assert.equal(await scrollRegion.evaluate(element => element.scrollWidth <= element.clientWidth), true);
+  await page.setViewportSize({ width: 460, height: 700 });
+  assert.equal(await dropzoneDialog.evaluate(element => {
+    const { left, right } = element.getBoundingClientRect();
+    return left >= 0 && right <= innerWidth && Math.abs(left - (innerWidth - right)) <= 1;
+  }), true);
+  assert.equal(await scrollRegion.evaluate(element => {
+    element.scrollLeft = 150;
+    return element.scrollLeft > 0 && element.scrollWidth > element.clientWidth;
+  }), true);
+  await page.setViewportSize({ width: 1370, height: 900 });
+  assert.equal(await dropzoneDialog.locator("summary").filter({ hasText: /^2$/ }).count(), 1);
+  assert.equal(await dropzoneDialog.getByRole("cell", { name: "Not submitted", exact: true }).count(), 1);
+  assert.equal(await dropzoneDialog.getByRole("checkbox", { name: /^Select / }).isChecked(), false);
+  await dropzoneDialog.getByText("Sample transfers are unavailable.", { exact: false }).waitFor();
+  assert.equal(await dropzoneDialog.getByRole("button", { name: /^Submit selected files/ }).isDisabled(), true);
+  await dropzoneDialog.getByRole("checkbox", { name: /^Select / }).check();
+  await dropzoneDialog.getByText("1 selected for review.").waitFor();
+  assert.equal(reviewRequests, 1);
+  assert.deepEqual(mutationsDuringReview, []);
+  await dropzoneDialog.getByRole("button", { name: "Cancel selection", exact: true }).click();
+  assert.equal(await dropzoneDialog.isVisible(), false);
+  assert.deepEqual(mutationsDuringReview, []);
+  page.off("request", trackReview);
+
+  const jobsUrl = base + "/cases/1/dropzone/jobs";
+  let mockJobReads = 0;
+  let mockSubmissions = 0;
+  let mockFailed = false;
+  let finishRejectedRequest;
+  const rejectedRequest = new Promise(resolve => { finishRejectedRequest = resolve; });
+  await page.route(jobsUrl, async route => {
+    if (route.request().method() === "POST") {
+      mockSubmissions++;
+      const payload = route.request().postData();
+      assert.match(payload, /name="confirmed"\r\n\r\n1/);
+      assert.match(payload, new RegExp(hash));
+      assert.match(payload, /name="csrf"/);
+      assert.ok(payload.includes(dropzoneAddress));
+      if (mockSubmissions === 1) {
+        await rejectedRequest;
+        await route.fulfill({ status: 409, json: { error: "The saved file changed. Refresh and try again." } });
+        return;
+      }
+      await route.fulfill({ status: 202, json: { id: "fixture", state: "Queued" } });
+      return;
+    }
+    const state = mockFailed ? "Failed" : ++mockJobReads === 1 ? "Processing" : "Completed";
+    await route.fulfill({ json: { reason: null, destination: dropzoneAddress, jobs: mockSubmissions > 1 ? [{
+      id: "fixture", state, destination: dropzoneAddress,
+      files: [{ state, sha256: hash, indicator_ids: [section.row_meta[0].id, section.row_meta[1].id] }],
+    }] : [] } });
+  });
+  await dropzoneSubmit.click();
+  await dropzoneDialog.getByRole("cell", { name: hash, exact: true }).waitFor();
+  const send = dropzoneDialog.getByRole("button", { name: /^Submit selected files/ });
+  assert.equal(await send.isDisabled(), true);
+  await dropzoneDialog.getByRole("checkbox", { name: `Select ${hash} for review`, exact: true }).check();
+  assert.equal(await send.isDisabled(), true);
+  await dropzoneDialog.getByRole("checkbox", { name: "Confirm selected files and destination" }).check();
+  assert.equal(await send.textContent(), "Submit selected files (1)");
+  await send.dblclick();
+  const busy = dropzoneDialog.getByRole("button", { name: "Submitting…" });
+  assert.equal(await busy.isDisabled(), true);
+  try {
+    await busy.evaluate(button => button.click());
+  } finally {
+    finishRejectedRequest();
+  }
+  await dropzoneDialog.getByText("The saved file changed. Refresh and try again.", { exact: true }).waitFor();
+  assert.equal(mockSubmissions, 1);
+  assert.equal(await dropzoneDialog.getByRole("checkbox", { name: /^Select / }).isChecked(), true);
+  await dropzoneDialog.getByText("1 selected for review.").waitFor();
+  mockJobReads = 0;
+  await send.click();
+  await tableRow.locator('[data-integration="dz"][data-status="pending"]').waitFor({state: "attached"});
+  await dropzoneDialog.getByText("Latest job Completed", {exact: false}).waitFor();
+  await dropzoneDialog.getByRole("button", { name: /^(Close|Cancel selection)$/ }).click();
+  assert.equal(await tableRow.locator('[data-integration="dz"][data-status="found"]').getAttribute("href"), null);
+  assert.equal(mockSubmissions, 2);
+  mockFailed = true;
+  await dropzoneSubmit.click();
+  await dropzoneDialog.getByText("Latest job Failed", {exact: false}).waitFor();
+  await dropzoneDialog.getByRole("button", { name: /^(Close|Cancel selection)$/ }).click();
+  await tableRow.locator('[data-integration="dz"][data-status="failed"]').waitFor();
+  await page.unroute(jobsUrl);
   await tableRow.locator('td[data-column="2"]').press("Tab");
   assert.equal(await badge.evaluate(link => document.activeElement === link), true);
   assert.equal((await tableRow.boundingBox()).height, beforeHeight);
@@ -229,6 +430,10 @@ async function main() {
   await page.goto(base + "/settings/features");
   assert.equal(await toggle.isChecked(), true);
   await features.getByText("Configured", { exact: true }).waitFor();
+  assert.equal(await dropzoneSwitch.isChecked(), true);
+  assert.equal(await dropzone.getByLabel("DropZone Server Address").inputValue(), dropzoneAddress);
+  assert.equal(await archivePassword.inputValue(), "");
+  assert.equal(await archivePassword.getAttribute("placeholder"), "••••••••");
   assert.deepEqual(errors, []);
   console.log("PASS: VT assessment modal, gating, report rendering, sorting, and compact badge");
 }

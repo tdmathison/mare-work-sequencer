@@ -5,6 +5,8 @@ from settings_navigation import legacy_redirect, saved_destination, register_set
 from tagging import register_tags, assignments as tag_assignments, case_filter, prototype as tag_prototype
 from indicators import register_indicators
 from vt_assessment import register_vt_assessment
+from dropzone import register_dropzone, submission_readiness as dropzone_readiness
+from dropzone_jobs import register_dropzone_jobs
 from user_features import MASTER_KEY, enabled as feature_enabled, register_user_features
 from api import register_api
 from backups import register_backups
@@ -395,8 +397,11 @@ def protect():
             session.clear()
     if request.endpoint == 'static':
         return
-    if request.endpoint in ('save_vt_feature', 'save_vt_credential', 'test_vt_connection'):
+    if request.endpoint in ('save_vt_feature', 'save_vt_credential', 'test_vt_connection',
+                            'save_dropzone_feature', 'save_dropzone_settings', 'test_dropzone_connection'):
         request.max_content_length = 8192
+    elif request.endpoint in ('dropzone_jobs', 'cancel_dropzone_job'):
+        request.max_content_length = 32768
     elif request.endpoint == 'yara_jobs':
         request.max_content_length = app.config['YARA_UPLOAD_LIMIT']*2+300000
     elif request.endpoint in ('yara_save','yara_draft','yara_download'):
@@ -418,7 +423,7 @@ def protect():
 
 @app.before_request
 def enforce_case_stage():
-    if request.path.startswith('/api/v1/'):
+    if request.path.startswith('/api/v1/') or request.endpoint == 'cancel_dropzone_job':
         return
     cid = (request.view_args or {}).get('cid')
     if cid is None or request.method != 'POST' or not g.user:
@@ -852,7 +857,11 @@ def detail(cid):
     report_output_paths = [report_path, Path(
         report_path).with_suffix('.pdf').as_posix()]
     can_update_case = has_permission(g.user, 'cases:update', db())
-    return render_template('case.html', can_edit_notes=can_update_case, can_edit_indicators=can_update_case, vt_assessment_enabled=feature_enabled(db(), g.user['id']), manual_sections=report_helpers['manual'](cid), word_report_exists=(root/report_path).exists(), word_report_path=report_path, report_output_paths=report_output_paths, package_view_files=package_view_files, sample_archive_paths=sample_archive_paths, c=c, files=files, ready=readiness(cid), export_files=export_files, raw_files=[f for f in files if not f['dir'] and raw_package_file(f['path'])], issues=review_issues(cid), completion=completion_items(cid), draft=draft, notes=db().execute('SELECT * FROM notes WHERE case_id=? ORDER BY id DESC', (cid,)).fetchall(), tasks=db().execute('SELECT * FROM tasks WHERE case_id=? ORDER BY id', (cid,)).fetchall(), history=db().execute('SELECT * FROM history WHERE case_id=? ORDER BY id DESC', (cid,)).fetchall(), artifacts={r['path']: r for r in db().execute('SELECT * FROM artifacts WHERE case_id=?', (cid,))}, deferred=db().execute('SELECT * FROM deferred WHERE case_id=? AND resolved=0', (cid,)).fetchall())
+    return render_template('case.html', can_edit_notes=can_update_case, can_edit_indicators=can_update_case, vt_assessment_enabled=feature_enabled(db(), g.user['id']),
+                           dropzone_submission=dropzone_readiness(db(), g.user, c, can_update_case and all(
+                               has_permission(g.user, permission, db()) for permission in
+                               ('cases:read', 'indicators:read', 'indicators:write')
+                           )), manual_sections=report_helpers['manual'](cid), word_report_exists=(root/report_path).exists(), word_report_path=report_path, report_output_paths=report_output_paths, package_view_files=package_view_files, sample_archive_paths=sample_archive_paths, c=c, files=files, ready=readiness(cid), export_files=export_files, raw_files=[f for f in files if not f['dir'] and raw_package_file(f['path'])], issues=review_issues(cid), completion=completion_items(cid), draft=draft, notes=db().execute('SELECT * FROM notes WHERE case_id=? ORDER BY id DESC', (cid,)).fetchall(), tasks=db().execute('SELECT * FROM tasks WHERE case_id=? ORDER BY id', (cid,)).fetchall(), history=db().execute('SELECT * FROM history WHERE case_id=? ORDER BY id DESC', (cid,)).fetchall(), artifacts={r['path']: r for r in db().execute('SELECT * FROM artifacts WHERE case_id=?', (cid,))}, deferred=db().execute('SELECT * FROM deferred WHERE case_id=? AND resolved=0', (cid,)).fetchall())
 
 
 @app.post('/cases/<int:cid>/delete')
@@ -1456,7 +1465,9 @@ def create_admin():
 register_indicators(app, ROOT, db, case, package,
                     ensure_package, mark_pending, audit)
 register_user_features(app, db, now, audit)
+register_dropzone(app, db, now, audit)
 vt_assessment = register_vt_assessment(app, db, case, now)
+register_dropzone_jobs(app, db, case, now, vt_assessment[2])
 register_references(app, db, case, ensure_package, mark_pending, audit)
 asset_helpers = register_assets(
     app, db, case, package, ensure_package, safe_path, mark_pending, audit)
