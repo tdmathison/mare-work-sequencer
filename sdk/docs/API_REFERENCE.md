@@ -733,7 +733,7 @@ Required role permission: indicators:read.
 def start_vt_assessment(self, case_id: int) -> IndicatorsStartVtAssessmentResponse
 ```
 
-Start VirusTotal assessment. POST /api/v1/cases/{case_id}/indicators/vt-assessment. Queues existing VirusTotal file report lookups for valid MD5, SHA1 and SHA256 indicators across all saved sections. Requires Case read and update, Indicator read and write, and an enabled personal VirusTotal Assessment feature with a readable saved credential.
+Start VirusTotal assessment. POST /api/v1/cases/{case_id}/indicators/vt-assessment. Queues existing VirusTotal file report lookups for valid standalone and filename-composite MD5, SHA1 and SHA256 indicators across all saved sections. Requires Case read and update, Indicator read and write, and an enabled personal VirusTotal Assessment feature with a readable saved credential.
 
 Required role permission: indicators:write.
 
@@ -2423,7 +2423,7 @@ Required role permission: indicators:read.
 async def start_vt_assessment(self, case_id: int) -> IndicatorsStartVtAssessmentResponse
 ```
 
-Start VirusTotal assessment. POST /api/v1/cases/{case_id}/indicators/vt-assessment. Queues existing VirusTotal file report lookups for valid MD5, SHA1 and SHA256 indicators across all saved sections. Requires Case read and update, Indicator read and write, and an enabled personal VirusTotal Assessment feature with a readable saved credential.
+Start VirusTotal assessment. POST /api/v1/cases/{case_id}/indicators/vt-assessment. Queues existing VirusTotal file report lookups for valid standalone and filename-composite MD5, SHA1 and SHA256 indicators across all saved sections. Requires Case read and update, Indicator read and write, and an enabled personal VirusTotal Assessment feature with a readable saved credential.
 
 Required role permission: indicators:write.
 

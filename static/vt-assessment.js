@@ -26,7 +26,7 @@
     not_assessed: "This file hash has not been assessed.",
     pending: "VirusTotal assessment in progress.",
     failed: "VirusTotal assessment failed. Retry the assessment.",
-    invalid: "Invalid file hash. Check its length and hexadecimal characters.",
+    invalid: "Invalid file hash. Check its length and hexadecimal characters. For a composite, use filename|hash.",
   };
 
   function badge(report) {

@@ -207,8 +207,13 @@ RAW MIPs omit those credentials.
    ownership. All supported TLP classifications are eligible.
 
 Assessment uses `GET /api/v3/files/{hash}` for valid **MD5, SHA1, and SHA256**
-indicators across all saved sections. MWS trims surrounding whitespace,
-normalizes hexadecimal case, and deduplicates lookups. Domains, URLs, IP
+indicators across all saved sections, including `filename|md5`,
+`filename|sha1`, and `filename|sha256`. For example,
+`payload.exe|44d88612fea8a8f36de82e1278abb02f` supplies only the trailing MD5
+to VirusTotal. MWS splits at the last pipe, requires a nonblank filename on
+composites, validates the algorithm-specific hexadecimal length, and trims
+and lowercases the lookup hash. A standalone hash and any composites with
+that same hash share one lookup and show their own VT status icons. Domains, URLs, IP
 addresses, and other unsupported types are skipped. Results are associated
 with the original rows, and indicator values stay intact. MWS does not upload
 files or submit new analyses during assessment. An external lookup discloses
