@@ -45,18 +45,21 @@ def test_exact_hierarchy_and_existing_destinations():
     settings = by_name["Settings"]["children"]
     assert [i["label"] for i in settings] == [
         "General",
+        "Features",
         "Users",
         "Audit",
         "Import & Export",
     ]
     assert [i["url"] for i in settings] == [
         "/settings/general",
+        "/settings/features",
         "/settings/users",
         "/settings/audit",
         "/settings/import-export",
     ]
     assert {i["label"]: i.get("icon") for i in settings} == {
         "General": "⚙",
+        "Features": "⊞",
         "Users": "♙",
         "Import & Export": "⇄",
         "Audit": "▤",
@@ -96,6 +99,7 @@ def test_exact_hierarchy_and_existing_destinations():
         ("/settings/users", "Settings", "Users"),
         ("/settings/import-export", "Settings", "Import & Export"),
         ("/settings/general", "Settings", "General"),
+        ("/settings/features", "Settings", "Features"),
         ("/settings/audit", "Settings", "Audit"),
         ("/developer/sdk", "Developer", "SDK"),
         ("/api", "Developer", "API"),
@@ -126,7 +130,7 @@ def test_default_user_and_explicit_developer_access():
     _, items = navigation(client)
     assert [i["label"] for i in items] == [label for label in ORDER if label != "Developer"]
     settings = next(i for i in items if i["label"] == "Settings")
-    assert [i["label"] for i in settings["children"]] == ["General"]
+    assert [i["label"] for i in settings["children"]] == ["General", "Features"]
     for path in (
         "/settings/users",
         "/settings/import-export",
@@ -151,7 +155,7 @@ def test_restricted_role_does_not_gain_moved_permissions():
         db().commit()
     _, items = navigation(client)
     assert [i["label"] for i in items] == ["Dashboards", "Tools", "Settings", "Help"]
-    assert [i["label"] for i in items[-2]["children"]] == ["General"]
+    assert [i["label"] for i in items[-2]["children"]] == ["General", "Features"]
     assert 'href="/metrics"' not in client.get("/dashboards").text
     for path in ("/metrics", "/settings/users", "/settings/import-export"):
         assert client.get(path).status_code == 403, path

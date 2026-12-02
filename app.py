@@ -4,6 +4,8 @@ from case_queries import CASE_QUERY, CASE_ELIGIBILITY, inventory, inventory_tota
 from settings_navigation import legacy_redirect, saved_destination, register_settings
 from tagging import register_tags, assignments as tag_assignments, case_filter, prototype as tag_prototype
 from indicators import register_indicators
+from vt_assessment import register_vt_assessment
+from user_features import MASTER_KEY, enabled as feature_enabled, register_user_features
 from api import register_api
 from backups import register_backups
 from report_routes import register_reporting
@@ -55,6 +57,7 @@ from base_path import configure_base_path
 
 app = Flask(__name__)
 app.config.update(SECRET_KEY=os.environ.get('MARE_SECRET_KEY') or secret.read_text(), MAX_CONTENT_LENGTH=500*1024*1024, SESSION_COOKIE_HTTPONLY=True,
+                  MWS_CREDENTIAL_ENCRYPTION_KEY=os.environ.get(MASTER_KEY),
                   SESSION_COOKIE_SAMESITE='Lax', SESSION_COOKIE_SECURE=os.environ.get('MARE_SECURE_COOKIES') == '1', PERMANENT_SESSION_LIFETIME=28800)
 
 
@@ -392,7 +395,9 @@ def protect():
             session.clear()
     if request.endpoint == 'static':
         return
-    if request.endpoint == 'yara_jobs':
+    if request.endpoint in ('save_vt_feature', 'save_vt_credential', 'test_vt_connection'):
+        request.max_content_length = 8192
+    elif request.endpoint == 'yara_jobs':
         request.max_content_length = app.config['YARA_UPLOAD_LIMIT']*2+300000
     elif request.endpoint in ('yara_save','yara_draft','yara_download'):
         request.max_content_length = 600000
@@ -847,7 +852,7 @@ def detail(cid):
     report_output_paths = [report_path, Path(
         report_path).with_suffix('.pdf').as_posix()]
     can_update_case = has_permission(g.user, 'cases:update', db())
-    return render_template('case.html', can_edit_notes=can_update_case, can_edit_indicators=can_update_case, manual_sections=report_helpers['manual'](cid), word_report_exists=(root/report_path).exists(), word_report_path=report_path, report_output_paths=report_output_paths, package_view_files=package_view_files, sample_archive_paths=sample_archive_paths, c=c, files=files, ready=readiness(cid), export_files=export_files, raw_files=[f for f in files if not f['dir'] and raw_package_file(f['path'])], issues=review_issues(cid), completion=completion_items(cid), draft=draft, notes=db().execute('SELECT * FROM notes WHERE case_id=? ORDER BY id DESC', (cid,)).fetchall(), tasks=db().execute('SELECT * FROM tasks WHERE case_id=? ORDER BY id', (cid,)).fetchall(), history=db().execute('SELECT * FROM history WHERE case_id=? ORDER BY id DESC', (cid,)).fetchall(), artifacts={r['path']: r for r in db().execute('SELECT * FROM artifacts WHERE case_id=?', (cid,))}, deferred=db().execute('SELECT * FROM deferred WHERE case_id=? AND resolved=0', (cid,)).fetchall())
+    return render_template('case.html', can_edit_notes=can_update_case, can_edit_indicators=can_update_case, vt_assessment_enabled=feature_enabled(db(), g.user['id']), manual_sections=report_helpers['manual'](cid), word_report_exists=(root/report_path).exists(), word_report_path=report_path, report_output_paths=report_output_paths, package_view_files=package_view_files, sample_archive_paths=sample_archive_paths, c=c, files=files, ready=readiness(cid), export_files=export_files, raw_files=[f for f in files if not f['dir'] and raw_package_file(f['path'])], issues=review_issues(cid), completion=completion_items(cid), draft=draft, notes=db().execute('SELECT * FROM notes WHERE case_id=? ORDER BY id DESC', (cid,)).fetchall(), tasks=db().execute('SELECT * FROM tasks WHERE case_id=? ORDER BY id', (cid,)).fetchall(), history=db().execute('SELECT * FROM history WHERE case_id=? ORDER BY id DESC', (cid,)).fetchall(), artifacts={r['path']: r for r in db().execute('SELECT * FROM artifacts WHERE case_id=?', (cid,))}, deferred=db().execute('SELECT * FROM deferred WHERE case_id=? AND resolved=0', (cid,)).fetchall())
 
 
 @app.post('/cases/<int:cid>/delete')
@@ -1450,6 +1455,8 @@ def create_admin():
 
 register_indicators(app, ROOT, db, case, package,
                     ensure_package, mark_pending, audit)
+register_user_features(app, db, now, audit)
+vt_assessment = register_vt_assessment(app, db, case, now)
 register_references(app, db, case, ensure_package, mark_pending, audit)
 asset_helpers = register_assets(
     app, db, case, package, ensure_package, safe_path, mark_pending, audit)
@@ -1460,7 +1467,7 @@ backup_helpers = register_backups(
     app, ROOT, db, case, package, ensure_package, build_archive, allocate_case_number, audit, now)
 
 register_api(app, db, run, case, package, ensure_package, now, audit, allocate_case_number, external_reference, sample_archive_password,
-             mark_pending, readiness, review_issues, STAGES, safe_path, build_archive, report_helpers, asset_helpers, backup_helpers, metrics_data)
+             mark_pending, readiness, review_issues, STAGES, safe_path, build_archive, report_helpers, asset_helpers, backup_helpers, metrics_data, vt_assessment)
 
 register_tools(app, db)
 from analyst_tools import require_tool

@@ -6,6 +6,7 @@ User=mare-work-sequencer
 Group=mare-work-sequencer
 WorkingDirectory=/opt/mare-work-sequencer
 Environment=MARE_SECURE_COOKIES=1
+EnvironmentFile=-/etc/mws/mws.env
 ExecStart=/opt/mare-work-sequencer/.venv/bin/gunicorn --workers 1 --threads 4 --bind 127.0.0.1:8000 app:app
 Restart=on-failure
 UMask=0077

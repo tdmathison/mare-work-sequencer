@@ -722,6 +722,26 @@ Content edits require Malware Analysis or Packaging & Delivery stage and an acti
 Execute affects real application data. Nothing executes automatically.
 
 ```python
+def vt_assessment(self, case_id: int) -> IndicatorsVtAssessmentResponse
+```
+
+Read VirusTotal assessment progress and report links. GET /api/v1/cases/{case_id}/indicators/vt-assessment. Returns the latest assessment and current indicator report associations. File matches are grouped by canonical SHA256. Requires the authenticated user to enable VirusTotal Assessment in personal Features settings.
+
+Required role permission: indicators:read.
+
+```python
+def start_vt_assessment(self, case_id: int) -> IndicatorsStartVtAssessmentResponse
+```
+
+Start VirusTotal assessment. POST /api/v1/cases/{case_id}/indicators/vt-assessment. Queues existing VirusTotal file report lookups for valid MD5, SHA1 and SHA256 indicators across all saved sections. Requires Case read and update, Indicator read and write, and an enabled personal VirusTotal Assessment feature with a readable saved credential.
+
+Required role permission: indicators:write.
+
+Content edits require Malware Analysis or Packaging & Delivery stage and an active owner when ownership is mandatory.
+
+Execute affects real application data. Nothing executes automatically.
+
+```python
 def import_rows(self, cid: int, *, data: IndicatorsImportRowsRequest | Mapping[str, Any] | None=None, files: Mapping[str, Any] | list[tuple[str, Any]] | None=None) -> IndicatorsImportRowsResponse
 ```
 
@@ -2392,6 +2412,26 @@ Content edits require Malware Analysis or Packaging & Delivery stage and an acti
 Execute affects real application data. Nothing executes automatically.
 
 ```python
+async def vt_assessment(self, case_id: int) -> IndicatorsVtAssessmentResponse
+```
+
+Read VirusTotal assessment progress and report links. GET /api/v1/cases/{case_id}/indicators/vt-assessment. Returns the latest assessment and current indicator report associations. File matches are grouped by canonical SHA256. Requires the authenticated user to enable VirusTotal Assessment in personal Features settings.
+
+Required role permission: indicators:read.
+
+```python
+async def start_vt_assessment(self, case_id: int) -> IndicatorsStartVtAssessmentResponse
+```
+
+Start VirusTotal assessment. POST /api/v1/cases/{case_id}/indicators/vt-assessment. Queues existing VirusTotal file report lookups for valid MD5, SHA1 and SHA256 indicators across all saved sections. Requires Case read and update, Indicator read and write, and an enabled personal VirusTotal Assessment feature with a readable saved credential.
+
+Required role permission: indicators:write.
+
+Content edits require Malware Analysis or Packaging & Delivery stage and an active owner when ownership is mandatory.
+
+Execute affects real application data. Nothing executes automatically.
+
+```python
 async def import_rows(self, cid: int, *, data: IndicatorsImportRowsRequest | Mapping[str, Any] | None=None, files: Mapping[str, Any] | list[tuple[str, Any]] | None=None) -> IndicatorsImportRowsResponse
 ```
 
@@ -3671,6 +3711,14 @@ NotesUpdateDraftResponse version-1 API fields.
 
 IndicatorsUpdateRequest version-1 API fields.
 
+### IndicatorsVtAssessmentResponse
+
+IndicatorsVtAssessmentResponse version-1 API fields.
+
+### IndicatorsStartVtAssessmentResponse
+
+IndicatorsStartVtAssessmentResponse version-1 API fields.
+
 ### NotesListParams
 
 NotesListParams version-1 API fields.
@@ -4443,6 +4491,10 @@ ActorsGetResponseProfile version-1 API fields.
 
 CasesGetResponseCase version-1 API fields.
 
+### IndicatorsVtAssessmentResponseAssessment
+
+IndicatorsVtAssessmentResponseAssessment version-1 API fields.
+
 ### NotesListResponseCounts
 
 NotesListResponseCounts version-1 API fields.
@@ -4591,6 +4643,14 @@ CasesGetResponseCaseHistoryItem version-1 API fields.
 
 CasesGetResponseCaseDeferredItem version-1 API fields.
 
+### IndicatorsVtAssessmentResponseAssessmentSamplesItem
+
+IndicatorsVtAssessmentResponseAssessmentSamplesItem version-1 API fields.
+
+### IndicatorsVtAssessmentResponseAssessmentErrorDetailsItem
+
+IndicatorsVtAssessmentResponseAssessmentErrorDetailsItem version-1 API fields.
+
 ### TaskCollectionsCaseGroupsResponseGroupsItemSourceTasksItem
 
 TaskCollectionsCaseGroupsResponseGroupsItemSourceTasksItem version-1 API fields.
@@ -4646,3 +4706,11 @@ SettingsGetResponseSettingsSampleArchivePassword version-1 API fields.
 ### SettingsUpdateResponseSettingsSampleArchivePassword
 
 SettingsUpdateResponseSettingsSampleArchivePassword version-1 API fields.
+
+### IndicatorsVtAssessmentResponseAssessmentSamplesItemFile
+
+IndicatorsVtAssessmentResponseAssessmentSamplesItemFile version-1 API fields.
+
+### IndicatorsVtAssessmentResponseAssessmentSamplesItemIndicatorsItem
+
+IndicatorsVtAssessmentResponseAssessmentSamplesItemIndicatorsItem version-1 API fields.

@@ -331,12 +331,19 @@
       const table = document.createElement("table");
       table.className = "indicator-table";
       const head = table.createTHead().insertRow();
-      for (const name of ["type", "value", "description", ""]) {
+      for (const name of ["type", "value", "description", "Integrations", ""]) {
         const cell = document.createElement("th");
         cell.textContent = name;
         cell.scope = "col";
         head.append(cell);
       }
+      table.addEventListener("input", (event) => {
+        const cell = event.target.closest("td[data-column]");
+        if (!cell || !["0", "1"].includes(cell.dataset.column)) return;
+        const integration = cell.parentElement.querySelector(".indicator-integrations");
+        integration.dataset.indicatorId = "";
+        integration.replaceChildren();
+      });
       const body = table.createTBody();
       section.rows.forEach((row, index) => {
         const tr = body.insertRow();
@@ -375,6 +382,12 @@
               if (column === 0 && !event.shiftKey && event.target === cell.querySelector("input")) {
                 const error = cell.querySelector("button.indicator-validation-icon");
                 if (error) { event.preventDefault(); error.focus({preventScroll:true}); return; }
+              }
+              const report = column === 2 && !event.shiftKey && tr.querySelector(".integration-icon");
+              if (report) {
+                event.preventDefault();
+                report.focus({preventScroll:true});
+                return;
               }
               event.preventDefault();
               let next = index * 3 + column + (event.shiftKey ? -1 : 1);
@@ -419,9 +432,17 @@
             selection.addRange(range);
             if(column===0)return;
             section.rows[index][column] = cell.innerText.replace(/\r/g, "");
+            const integrations = tr.querySelector(".indicator-integrations");
+            integrations.dataset.indicatorId = "";
+            integrations.replaceChildren();
             changed();
           });
         });
+        const integrations = tr.insertCell();
+        integrations.className = "indicator-integrations";
+        integrations.dataset.indicatorId = section.row_meta?.[index]?.id ?? "";
+        integrations.dataset.type = row[0];
+        integrations.dataset.value = row[1];
         const action = tr.insertCell(),
           remove = button("Delete", () => {
             if (locked || busy) return;
@@ -442,6 +463,7 @@
       container.append(article);
     }
     editable();showValidation();highlightDuplicates();
+    root.dispatchEvent(new Event("indicator-rows-rendered"));
   }
   async function request(path, data) {
     const response = await fetch(
@@ -450,7 +472,7 @@
     );
     const result = await response.json();
     if (!response.ok) throw Error(result.error || "Request failed");
-    if (data) { revalidation++; window.MareCaseData?.invalidate("indicators"); }
+    if (data) { revalidation++; window.MareCaseData?.invalidate("indicators"); root.dispatchEvent(new Event("indicators-saved")); }
     return result;
   }
   async function refreshPackage() {
@@ -697,10 +719,18 @@
           section.rows.forEach((row,index)=>{
             if(JSON.stringify(row)!==JSON.stringify(before.rows[index]))return;
             row[0]=saved.rows[index][0];
-            const input=container.querySelector('[data-section="'+section.id+'"] tbody')?.rows[index]?.querySelector('td[data-column="0"] input');
+            const tableRow = container.querySelector('[data-section="'+section.id+'"] tbody')?.rows[index];
+            const input = tableRow?.querySelector('td[data-column="0"] input');
             if(input&&input.value!==row[0])input.value=row[0];
+            const integrations = tableRow?.querySelector(".indicator-integrations");
+            if (integrations) {
+              integrations.dataset.indicatorId = saved.row_meta?.[index]?.id ?? "";
+              integrations.dataset.type = row[0];
+              integrations.dataset.value = row[1];
+            }
           });
         }
+        root.dispatchEvent(new Event("indicator-rows-rendered"));
         state.stix=newerChanges?{...state.stix,available:false}:result.stix;
         dirty = newerChanges;
         if(!newerChanges)rememberValidation();

@@ -1,0 +1,12 @@
+{% macro switch(id, name, label, checked=false, disabled=false, status=false, describedby=none, value='1') %}
+<label class="mws-switch" for="{{id}}">
+    <input type="checkbox" role="switch" id="{{id}}" name="{{name}}" value="{{value}}"
+        {% if checked %}checked{% endif %}{% if disabled %} disabled{% endif %}
+        {% if describedby %} aria-describedby="{{describedby}}"{% endif %}>
+    <span class="mws-switch-track" aria-hidden="true"></span>
+    <span>{{label}}</span>
+    {% if status %}
+    <span class="mws-switch-status" aria-hidden="true"><span>Disabled</span><span>Enabled</span></span>
+    {% endif %}
+</label>
+{% endmacro %}

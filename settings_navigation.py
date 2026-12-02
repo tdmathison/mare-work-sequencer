@@ -8,6 +8,7 @@ from navigation import SETTINGS_CATEGORY_ENDPOINTS
 
 CATEGORIES = (
     ("general", "General", "account"),
+    ("features", "Features", "account_features"),
     ("users", "Users", "users"),
     ("audit", "Audit", "audit_view"),
     ("import-export", "Import & Export", "import_export_page"),
@@ -60,6 +61,7 @@ def register_settings(app, db):
                 # Web Users/Audit have always required the built-in admin role.
                 allowed = (
                     key == "general"
+                    or (key == "features" and not user["forced"])
                     or (key in ("users", "audit") and user["role"] == "Administrator")
                     or (
                         key == "import-export"

@@ -190,6 +190,29 @@ contract('case_assets', 'DELETE', 'Delete a package artifact', status=204, body=
 contract('download_case_asset', 'GET', 'Download a package artifact', download('application/octet-stream'), description='relative_path may include slashes, e.g. scripts/example.txt; it must remain within the case directory. Content-Type is inferred from the filename. Generated indicators.stix.json returns 409 if it does not match the current saved table.', errors=(409,))
 for endpoint, name in [('case_indicators', 'Indicators'), ('case_references', 'References')]:
     contract(endpoint, 'GET', f'Read {name.lower()} and revision', json_response(ref(name)))
+VT_INDICATOR = obj({'indicator_id': NULL_TEXT, **dict.fromkeys(
+    ('type', 'value', 'description', 'section_id', 'section'), TEXT)})
+VT_SAMPLE = obj({'file': obj({
+    **VT_INDICATOR['properties'], **dict.fromkeys(('sha256', 'report', 'filename', 'file_type', 'availability', 'state'), TEXT),
+    'size': NULL_INT, 'detected': INT, 'engines': INT, 'attempted': BOOL,
+}), 'indicators': array(VT_INDICATOR)})
+VT_ASSESSMENT = obj({
+    **dict.fromkeys(('id', 'status', 'started'), TEXT),
+    **dict.fromkeys(('total', 'processed', 'matches', 'not_found', 'unsupported', 'errors',
+                    'downloadable', 'unverified', 'assessed', 'eligible', 'invalid', 'unique_assessed',
+                    'unique_found', 'unique_not_found', 'unique_failed'), INT),
+    'samples': array(VT_SAMPLE), 'message': NULL_TEXT,
+    'error_details': array(obj({'message': TEXT, 'count': INT})),
+}, nullable=True)
+contract('case_vt_assessment', 'GET', 'Read VirusTotal assessment progress and report links',
+         result(eligible=INT, disabled_reason=NULL_TEXT, assessment=VT_ASSESSMENT,
+                integrations=obj(additionalProperties=obj({'url': NULL_TEXT, 'type': TEXT, 'value': TEXT, 'status': TEXT, 'message': NULL_TEXT,
+                                                   'assessed': TEXT, 'lookup_hash': TEXT, 'hash_type': TEXT,
+                                                   'sha256': TEXT, 'availability': NULL_TEXT}))),
+         description='Returns the latest assessment and current indicator report associations. File matches are grouped by canonical SHA256. Requires the authenticated user to enable VirusTotal Assessment in personal Features settings.')
+contract('start_vt_assessment', 'POST', 'Start VirusTotal assessment',
+         result(id=TEXT, status=TEXT), status=202, errors=(409, 503),
+         description='Queues existing VirusTotal file report lookups for valid MD5, SHA1 and SHA256 indicators across all saved sections. Requires Case read and update, Indicator read and write, and an enabled personal VirusTotal Assessment feature with a readable saved credential.')
 contract('case_indicators', 'PUT', 'Replace indicators with revision validation', json_response(ref('Indicators')), body=obj({'revision': INT, 'columns': {**array(TEXT), 'description': 'Fixed columns: type, value, description.'}, 'rows': ROWS, 'sections': array(ref('IndicatorSection'))}, ('revision',)), description='Send all sections to preserve grouping, or rows when exactly one section exists. Each row has three text cells (≤4,000 characters), 1–100 sections with unique IDs (1–64 alphanumeric/underscore/hyphen), a nonempty title ≤200 characters and description ≤4,000 characters. The default section must remain; ≤10,000 rows total. revision must equal the current revision. The bundled official MISP attribute catalog is selectable/storable; export capability/help is supplied per type. Known compatibility aliases normalize on save; exact MISP canonical names take precedence. text/comment/other retain literal Unicode/whitespace and export as non-detection x-misp-attribute objects; Valid scalar attributes without native mappings use the official MISP-compatible contextual representation, with informational stix.notices. Missing attachment/sample bytes and invalid values retain saved drafts with explicit stix.issues. Legacy android-package aliases normalize to mobile-application-id while retaining identity and original_type provenance. Unknown/ambiguous types and invalid values remain saved as drafts with stix.issues; CSV is refreshed and stale STIX removed. Fully exportable tables generate iocs/indicators.stix.json with refanged native patterns and faithful contextual objects; any unsupported row withholds the entire STIX output. Preserve optional row_meta (including explicit boolean to_ids detection intent) and stix_meta when editing to retain IDs/timestamps/intent; do not generate them yourself. Unchanged saves do not advance revision. The authenticated web Indicators workspace provides CSV/STIX import previews and a read-only download; equivalent versioned preview/import/STIX download endpoints are also available to SDK clients.', errors=(409,))
 contract('case_references', 'PUT', 'Replace references with revision validation', json_response(ref('References')), body=obj({'revision': INT, 'rows': array(array(CELL, minItems=2, maxItems=2), maxItems=10000)}, ('revision', 'rows')), description='Fixed columns Link, Description. revision must equal the current revision.', errors=(409,))
 contract('case_report', 'GET', 'Read report sections and mappings', result(sections=SECTIONS_SCHEMA, mappings=MAPPINGS, report_path=TEXT, report_exists=BOOL))
@@ -230,7 +253,7 @@ _generate['application/x-www-form-urlencoded'] = {'schema': obj({
 })}
 
 CONTENT_EDITORS = {'case_readiness', 'case_tasks', 'case_task', 'case_notes', 'case_note', 'case_draft', 'case_assets',
-                   'case_indicators', 'case_references', 'case_report', 'case_report_mappings',
+                   'case_indicators', 'start_vt_assessment', 'case_references', 'case_report', 'case_report_mappings',
                    'generate_case_report', 'upload_final_report', 'report_images', 'report_image'}
 
 
@@ -279,7 +302,7 @@ def build_spec(app, script_root=''):
                     403: 'Missing role permission or required password change.', 404: 'Resource not found or not owned by caller.',
                     409: 'Conflict with current state, revision, or active job.', 410: 'Staged import expired.',
                     413: 'Upload exceeds the configured request/file limit.', 429: 'Per-token request limit exceeded (default 600/minute).',
-                    500: 'Unexpected server error.'}[status], {'error': 'Illustrative error; consult the actual response.'}))
+                    500: 'Unexpected server error.', 503: 'Background worker unavailable.'}[status], {'error': 'Illustrative error; consult the actual response.'}))
             paths.setdefault(path, {})[method.lower()] = operation
     return {'openapi': '3.0.3', 'info': {'title': 'MARE Work Sequencer API', 'version': '1',
             'description': 'Existing public REST API. The default total request limit is 100 MiB (including multipart overhead); backup imports allow 1 GiB. Proxy limits also apply. Authorize with a bearer token created in the API tab; enter only the secret, without the Bearer prefix. Tokens use the account’s current role permissions, not the web session. Administrator has all permissions; custom roles may differ. Disabled accounts, forced password changes, revoked/expired tokens and rate limits remain enforced. State-changing operations affect real data. No requests run automatically.'},

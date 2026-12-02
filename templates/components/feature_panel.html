@@ -1,0 +1,7 @@
+{% macro feature_panel(id, title, description, description_id) %}
+<section class="panel feature-panel" id="{{id}}" aria-labelledby="{{id}}-heading">
+    <h3 id="{{id}}-heading">{{title}}</h3>
+    <p id="{{description_id}}">{{description}}</p>
+    {{caller()}}
+</section>
+{% endmacro %}

@@ -1,0 +1,64 @@
+label.mws-switch {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    margin: 0;
+    cursor: pointer;
+}
+.mws-switch input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+}
+.mws-switch-track {
+    position: relative;
+    flex: 0 0 46px;
+    height: 26px;
+    border: 1px solid transparent;
+    border-radius: 99px;
+    background: #59636f;
+    transition: background-color 140ms ease;
+}
+.mws-switch-track::after {
+    content: "";
+    position: absolute;
+    inset: 2px auto auto 2px;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 3px #0006;
+    transition: transform 140ms ease;
+}
+.mws-switch input:checked + .mws-switch-track {
+    background: var(--ok, #27824b);
+}
+.mws-switch input:checked + .mws-switch-track::after {
+    transform: translateX(20px);
+}
+.mws-switch input:focus-visible + .mws-switch-track {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+}
+.mws-switch:has(input:disabled) {
+    opacity: .65;
+    cursor: default;
+}
+.mws-switch-status {
+    color: var(--muted);
+}
+.mws-switch input:checked ~ .mws-switch-status span:first-child,
+.mws-switch input:not(:checked) ~ .mws-switch-status span:last-child {
+    display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+    .mws-switch-track, .mws-switch-track::after { transition: none; }
+}
+@media (forced-colors: active) {
+    .mws-switch-track { border-color: ButtonText; }
+    .mws-switch-track::after { background: ButtonText; }
+    .mws-switch input:focus-visible + .mws-switch-track { outline-color: Highlight; }
+}

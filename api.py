@@ -25,7 +25,7 @@ from references import COLUMNS as REFERENCE_COLUMNS, load_references
 from reporting import SECTIONS, TOKENS, current_report, is_backup
 
 
-def register_api(app, db, run, case, package, ensure_package, now, audit, allocate_case_number, external_reference, sample_archive_password, mark_pending, readiness, review_issues, stages, safe_path, build_archive, report_helpers, asset_helpers, backup_helpers, metrics_data):
+def register_api(app, db, run, case, package, ensure_package, now, audit, allocate_case_number, external_reference, sample_archive_password, mark_pending, readiness, review_issues, stages, safe_path, build_archive, report_helpers, asset_helpers, backup_helpers, metrics_data, vt_assessment):
     with app.app_context():
         db().executescript('''
         CREATE TABLE IF NOT EXISTS api_tokens(
@@ -705,6 +705,17 @@ def register_api(app, db, run, case, package, ensure_package, now, audit, alloca
             from indicators import stix_file_is_current
             if not stix_file_is_current(db,case_id,path):abort(409,description='STIX is stale or unavailable. Save/correct the Indicators table first.')
         return send_file(path, as_attachment=True, download_name=path.name)
+
+    @api.get('/cases/<int:case_id>/indicators/vt-assessment')
+    @require('indicators:read')
+    def case_vt_assessment(case_id):
+        return vt_assessment[0](case_id)
+
+    @api.post('/cases/<int:case_id>/indicators/vt-assessment')
+    @require('indicators:write')
+    def start_vt_assessment(case_id):
+        editable_case(case_id)
+        return vt_assessment[1](case_id)
 
     @api.route('/cases/<int:case_id>/indicators', methods=['GET', 'PUT'])
     @require({'GET': 'indicators:read', 'PUT': 'indicators:write'})

@@ -6166,6 +6166,453 @@
         "x-required-permission": "indicators:write"
       }
     },
+    "/cases/{case_id}/indicators/vt-assessment": {
+      "get": {
+        "summary": "Read VirusTotal assessment progress and report links",
+        "description": "Returns the latest assessment and current indicator report associations. File matches are grouped by canonical SHA256. Requires the authenticated user to enable VirusTotal Assessment in personal Features settings.\n\nRequired role permission: indicators:read.",
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "eligible": {
+                      "type": "integer"
+                    },
+                    "disabled_reason": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "assessment": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string"
+                        },
+                        "started": {
+                          "type": "string"
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "processed": {
+                          "type": "integer"
+                        },
+                        "matches": {
+                          "type": "integer"
+                        },
+                        "not_found": {
+                          "type": "integer"
+                        },
+                        "unsupported": {
+                          "type": "integer"
+                        },
+                        "errors": {
+                          "type": "integer"
+                        },
+                        "downloadable": {
+                          "type": "integer"
+                        },
+                        "unverified": {
+                          "type": "integer"
+                        },
+                        "assessed": {
+                          "type": "integer"
+                        },
+                        "eligible": {
+                          "type": "integer"
+                        },
+                        "invalid": {
+                          "type": "integer"
+                        },
+                        "unique_assessed": {
+                          "type": "integer"
+                        },
+                        "unique_found": {
+                          "type": "integer"
+                        },
+                        "unique_not_found": {
+                          "type": "integer"
+                        },
+                        "unique_failed": {
+                          "type": "integer"
+                        },
+                        "samples": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "file": {
+                                "type": "object",
+                                "properties": {
+                                  "indicator_id": {
+                                    "type": "string",
+                                    "nullable": true
+                                  },
+                                  "type": {
+                                    "type": "string"
+                                  },
+                                  "value": {
+                                    "type": "string"
+                                  },
+                                  "description": {
+                                    "type": "string"
+                                  },
+                                  "section_id": {
+                                    "type": "string"
+                                  },
+                                  "section": {
+                                    "type": "string"
+                                  },
+                                  "sha256": {
+                                    "type": "string"
+                                  },
+                                  "report": {
+                                    "type": "string"
+                                  },
+                                  "filename": {
+                                    "type": "string"
+                                  },
+                                  "file_type": {
+                                    "type": "string"
+                                  },
+                                  "availability": {
+                                    "type": "string"
+                                  },
+                                  "state": {
+                                    "type": "string"
+                                  },
+                                  "size": {
+                                    "type": "integer",
+                                    "nullable": true
+                                  },
+                                  "detected": {
+                                    "type": "integer"
+                                  },
+                                  "engines": {
+                                    "type": "integer"
+                                  },
+                                  "attempted": {
+                                    "type": "boolean"
+                                  }
+                                }
+                              },
+                              "indicators": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "indicator_id": {
+                                      "type": "string",
+                                      "nullable": true
+                                    },
+                                    "type": {
+                                      "type": "string"
+                                    },
+                                    "value": {
+                                      "type": "string"
+                                    },
+                                    "description": {
+                                      "type": "string"
+                                    },
+                                    "section_id": {
+                                      "type": "string"
+                                    },
+                                    "section": {
+                                      "type": "string"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "message": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "error_details": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "message": {
+                                "type": "string"
+                              },
+                              "count": {
+                                "type": "integer"
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "nullable": true
+                    },
+                    "integrations": {
+                      "type": "object",
+                      "properties": {},
+                      "additionalProperties": {
+                        "type": "object",
+                        "properties": {
+                          "url": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "type": {
+                            "type": "string"
+                          },
+                          "value": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "assessed": {
+                            "type": "string"
+                          },
+                          "lookup_hash": {
+                            "type": "string"
+                          },
+                          "hash_type": {
+                            "type": "string"
+                          },
+                          "sha256": {
+                            "type": "string"
+                          },
+                          "availability": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, expired, revoked or invalid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Illustrative error; consult the actual response."
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing role permission or required password change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Illustrative error; consult the actual response."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found or not owned by caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Illustrative error; consult the actual response."
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token request limit exceeded (default 600/minute).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Illustrative error; consult the actual response."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Illustrative error; consult the actual response."
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "operationId": "case_vt_assessment_get",
+        "tags": [
+          "Cases"
+        ],
+        "x-required-permission": "indicators:read"
+      },
+      "post": {
+        "summary": "Start VirusTotal assessment",
+        "description": "Queues existing VirusTotal file report lookups for valid MD5, SHA1 and SHA256 indicators across all saved sections. Requires Case read and update, Indicator read and write, and an enabled personal VirusTotal Assessment feature with a readable saved credential.\n\nRequired role permission: indicators:write.\n\nContent edits require Malware Analysis or Packaging & Delivery stage and an active owner when ownership is mandatory.\n\nExecute affects real application data. Nothing executes automatically.",
+        "responses": {
+          "202": {
+            "description": "Successful response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, expired, revoked or invalid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Illustrative error; consult the actual response."
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing role permission or required password change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Illustrative error; consult the actual response."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found or not owned by caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Illustrative error; consult the actual response."
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict with current state, revision, or active job.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Illustrative error; consult the actual response."
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-token request limit exceeded (default 600/minute).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Illustrative error; consult the actual response."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Illustrative error; consult the actual response."
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Background worker unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Illustrative error; consult the actual response."
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "operationId": "start_vt_assessment_post",
+        "tags": [
+          "Cases"
+        ],
+        "x-required-permission": "indicators:write"
+      }
+    },
     "/cases/{case_id}/notes": {
       "get": {
         "summary": "List case notebook entries",

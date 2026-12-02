@@ -1,4 +1,5 @@
 import io
+import re
 from urllib.parse import urlsplit
 import pytest
 from app import app, db
@@ -173,3 +174,23 @@ def test_existing_forms_canonical_posts_validation_and_safe_save_continuation():
         settings_next="/settings/users",
     )
     assert response.location == "/settings/users"
+
+
+
+def test_personal_features_tab_and_safe_save_continuation():
+    client, _ = login("User")
+    general = client.get("/settings/general")
+    assert 'id="settings-tab-features"' in general.text
+    assert 'id="user-features"' not in general.text
+    features = client.get("/settings/features")
+    assert features.status_code == 200
+    assert features.headers["Cache-Control"] == "no-store"
+    assert 'id="settings-tab-features" href="/settings/features" aria-current="page"' in features.text
+    assert features.text.index('id="settings-tab-general"') < features.text.index('id="settings-tab-features"')
+    assert 'role="switch"' in features.text
+    path = "/account/features/virustotal"
+    assert post(client, path, enabled="invalid", settings_next="/settings/general").status_code == 400
+    toggle = re.search(r'<input[^>]+id="vt-feature-switch"[^>]*>', client.get("/settings/features").text)
+    assert toggle and "checked" not in toggle.group()
+    assert post(client, path, enabled="1", settings_next="/settings/general").location == "/settings/general"
+    assert post(client, path, enabled="0", settings_next="https://example.test").location == "/settings/features"
