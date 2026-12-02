@@ -21,6 +21,8 @@ DEST.joinpath('openapi.json').write_text(json.dumps(spec,indent=2)+'\n')
 
 # Existing operation names intentionally map to stable, friendly resource methods.
 NAMES={
+ 'case_vt_assessment_get':('indicators','vt_assessment'),
+ 'start_vt_assessment_post':('indicators','start_vt_assessment'),
  'api_content_metrics_get':('metrics','content'),
  'task_collection_duplicate_post':('task_collections','duplicate'),
  'task_collection_list_get':('task_collections','list'), 'task_collection_list_post':('task_collections','create'),

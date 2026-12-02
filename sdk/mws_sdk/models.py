@@ -583,6 +583,18 @@ class IndicatorsUpdateRequest(APIModel):
     rows: list[list[str]] | None = Field(None, max_length=10000)
     sections: list[IndicatorSection] | None = None
 
+class IndicatorsVtAssessmentResponse(APIModel):
+    """IndicatorsVtAssessmentResponse version-1 API fields."""
+    eligible: int | None = None
+    disabled_reason: str | None = None
+    assessment: IndicatorsVtAssessmentResponseAssessment | None = None
+    integrations: dict[str, Any] | None = None
+
+class IndicatorsStartVtAssessmentResponse(APIModel):
+    """IndicatorsStartVtAssessmentResponse version-1 API fields."""
+    id: str | None = None
+    status: str | None = None
+
 class NotesListParams(APIModel):
     """NotesListParams version-1 API fields."""
     model_config = ConfigDict(extra="forbid", populate_by_name=True, strict=True, hide_input_in_errors=True)
@@ -1898,6 +1910,30 @@ class CasesGetResponseCase(APIModel):
     history: list[CasesGetResponseCaseHistoryItem] | None = None
     deferred: list[CasesGetResponseCaseDeferredItem] | None = None
 
+class IndicatorsVtAssessmentResponseAssessment(APIModel):
+    """IndicatorsVtAssessmentResponseAssessment version-1 API fields."""
+    id: str | None = None
+    status: str | None = None
+    started: str | None = None
+    total: int | None = None
+    processed: int | None = None
+    matches: int | None = None
+    not_found: int | None = None
+    unsupported: int | None = None
+    errors: int | None = None
+    downloadable: int | None = None
+    unverified: int | None = None
+    assessed: int | None = None
+    eligible: int | None = None
+    invalid: int | None = None
+    unique_assessed: int | None = None
+    unique_found: int | None = None
+    unique_not_found: int | None = None
+    unique_failed: int | None = None
+    samples: list[IndicatorsVtAssessmentResponseAssessmentSamplesItem] | None = None
+    message: str | None = None
+    error_details: list[IndicatorsVtAssessmentResponseAssessmentErrorDetailsItem] | None = None
+
 class NotesListResponseCounts(APIModel):
     """NotesListResponseCounts version-1 API fields."""
     all: int | None = None
@@ -2187,6 +2223,16 @@ class CasesGetResponseCaseDeferredItem(APIModel):
     reason: str | None = None
     resolved: int | None = None
 
+class IndicatorsVtAssessmentResponseAssessmentSamplesItem(APIModel):
+    """IndicatorsVtAssessmentResponseAssessmentSamplesItem version-1 API fields."""
+    file: IndicatorsVtAssessmentResponseAssessmentSamplesItemFile | None = None
+    indicators: list[IndicatorsVtAssessmentResponseAssessmentSamplesItemIndicatorsItem] | None = None
+
+class IndicatorsVtAssessmentResponseAssessmentErrorDetailsItem(APIModel):
+    """IndicatorsVtAssessmentResponseAssessmentErrorDetailsItem version-1 API fields."""
+    message: str | None = None
+    count: int | None = None
+
 class TaskCollectionsCaseGroupsResponseGroupsItemSourceTasksItem(APIModel):
     """TaskCollectionsCaseGroupsResponseGroupsItemSourceTasksItem version-1 API fields."""
     id: str | None = None
@@ -2284,6 +2330,34 @@ class SettingsGetResponseSettingsSampleArchivePassword(APIModel):
 class SettingsUpdateResponseSettingsSampleArchivePassword(APIModel):
     """SettingsUpdateResponseSettingsSampleArchivePassword version-1 API fields."""
     configured: bool | None = None
+
+class IndicatorsVtAssessmentResponseAssessmentSamplesItemFile(APIModel):
+    """IndicatorsVtAssessmentResponseAssessmentSamplesItemFile version-1 API fields."""
+    indicator_id: str | None = None
+    type: str | None = None
+    value: str | None = None
+    description: str | None = None
+    section_id: str | None = None
+    section: str | None = None
+    sha256: str | None = None
+    report: str | None = None
+    filename: str | None = None
+    file_type: str | None = None
+    availability: str | None = None
+    state: str | None = None
+    size: int | None = None
+    detected: int | None = None
+    engines: int | None = None
+    attempted: bool | None = None
+
+class IndicatorsVtAssessmentResponseAssessmentSamplesItemIndicatorsItem(APIModel):
+    """IndicatorsVtAssessmentResponseAssessmentSamplesItemIndicatorsItem version-1 API fields."""
+    indicator_id: str | None = None
+    type: str | None = None
+    value: str | None = None
+    description: str | None = None
+    section_id: str | None = None
+    section: str | None = None
 
 for _value in list(globals().values()):
     if isinstance(_value, type) and issubclass(_value, BaseModel) and _value.__module__ == __name__:

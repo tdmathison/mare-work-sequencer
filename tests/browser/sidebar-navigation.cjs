@@ -37,13 +37,13 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
   async function labels(panel) {return panel.locator('a').evaluateAll(links => links.map(link => [...link.childNodes].filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.textContent).join('')));}
   const settings = await group('Settings');
   await settings.toggle.click();
-  assert.deepEqual(await labels(settings.panel), ['General', 'Users', 'Audit', 'Import & Export']);
+  assert.deepEqual(await labels(settings.panel), ['General', 'Features', 'Users', 'Audit', 'Import & Export']);
   await settings.toggle.click(); // Persist closed; a direct active child must override it.
   await page.reload();
   assert.equal(await settings.toggle.getAttribute('aria-expanded'), 'false');
   for (const [route, parent, child] of [
     ['/malware-families', 'Intelligence', 'Malware Families'], ['/threat-actors', 'Intelligence', 'Threat Actors'], ['/tags', 'Intelligence', 'Tags'],
-    ['/settings/users', 'Settings', 'Users'], ['/settings/import-export', 'Settings', 'Import & Export'],
+    ['/settings/users', 'Settings', 'Users'], ['/settings/features', 'Settings', 'Features'], ['/settings/import-export', 'Settings', 'Import & Export'],
     ['/developer/sdk', 'Developer', 'SDK'],
   ]) {
     await page.goto(base + route);

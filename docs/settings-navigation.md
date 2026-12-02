@@ -8,6 +8,7 @@ the Settings shell show authorized categories in this order:
 | Category | Canonical URL | Existing content and access |
 | --- | --- | --- |
 | General | `/settings/general` | Password, autosave, board defaults, private Word templates; administrator sample-archive protection remains available. All signed-in accounts retain their existing General access. |
+| Features | `/settings/features` | Personal optional features and credentials, available to signed-in accounts after required password changes. |
 | Users | `/settings/users` | Account list, roles, enabled state, last login, create/reset/delete actions; existing built-in Administrator restriction. |
 | Audit | `/settings/audit` | User filter, existing grouped/sorted history and CSV/ZIP exports; existing Administrator restriction. |
 | Import & Export | `/settings/import-export` | Backup & Restore, including its nested Export backup / Import archive workflows; existing `backups:manage` permission. |

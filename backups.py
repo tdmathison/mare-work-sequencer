@@ -17,6 +17,7 @@ import sqlite3
 from pathlib import Path, PurePosixPath
 from flask import url_for, request, g, render_template, send_file, flash, redirect
 from indicators import load_table, validate_sections, DEFAULT_COLUMNS
+from vt_assessment import export_reports, restore_reports, validate_reports
 from references import load_references
 from reporting import SECTIONS, is_backup
 from mip import CATEGORIES
@@ -185,7 +186,9 @@ def validate_metadata(meta, *, allow_legacy_tags=False):
     sequence = meta.get('figure_sequence', 0)
     if not isinstance(sequence, int) or not 0 <= sequence < 9223372036854775807:
         raise ValueError('Invalid figure sequence.')
-    return c, sections, refs, clean, images, max([sequence]+[i['figure'] for i in images]), validate_tags(meta.get('tagging'), allow_legacy=allow_legacy_tags)
+    reports = validate_reports(meta.get('vt_indicator_reports', []), sections)
+    return (c, sections, refs, clean, images, max([sequence]+[i['figure'] for i in images]),
+            validate_tags(meta.get('tagging'), allow_legacy=allow_legacy_tags), reports)
 
 
 def register_backups(app, ROOT, db, case, package, ensure_package, build_archive, allocate, audit, now):
@@ -193,6 +196,9 @@ def register_backups(app, ROOT, db, case, package, ensure_package, build_archive
         c = case(cid)
         data = {'schema': 'mare-case-state/2', 'case': {key: c[key] for key in ('number', 'name', 'description', 'stage', 'external_system', 'external_number', 'created', 'report_path', 'tlp')}, 'records': {
         }, 'indicators': load_table(db, cid), 'references': load_references(db, cid)}
+        reports = export_reports(db(), cid, data['indicators']['sections'])
+        if reports:
+            data['vt_indicator_reports'] = reports
         data['case'].update(case_impact.fields(c))
         owner = db().execute('SELECT username,user_uuid FROM users WHERE id=?',
                              (c['owner'],)).fetchone()
@@ -749,7 +755,8 @@ def register_backups(app, ROOT, db, case, package, ensure_package, build_archive
         return result
 
     def restore_records(connection, cid, validated):
-        c, sections, refs, rows, images, sequence, tags = validated
+        c, sections, refs, rows, images, sequence, tags, reports = validated
+        restore_reports(connection, cid, reports)
         for table in ('notes','tasks','history','deferred','readiness','artifacts','indicator_tables','indicator_sections','reference_tables','report_images','figure_sequence','task_groups','task_collection_applications'):
             connection.execute(f'DELETE FROM {table} WHERE case_id=?', (cid,))
         connection.execute('DELETE FROM case_tags WHERE case_id=?', (cid,))

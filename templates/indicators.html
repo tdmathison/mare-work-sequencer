@@ -5,6 +5,7 @@
   data-case-id="{{c.id}}"
   data-locked="{{'true' if indicators_readonly else 'false'}}"
   data-csrf="{{csrf}}"
+  data-vt-reports="{{url_for('vt_report_links', cid=c.id)}}"
 >
   <div class="heading">
     <div>
@@ -29,7 +30,7 @@
     <div class="report-actions">
       <button type="button" id="add-indicator-section">Add new section</button
       ><button type="button" id="download-indicator-stix">Download STIX</button><button type="button" id="save-indicators">Save table</button
-      ><span
+      >{% if vt_assessment_enabled %}<span id="vt-assessment-trigger" tabindex="0" title="Loading assessment availability" aria-describedby="vt-assessment-reason"><button type="button" id="vt-assessment-open" disabled><span aria-hidden="true">⌕</span> VT Assessment</button></span><span id="vt-assessment-reason" class="muted" role="status"></span>{% endif %}<span
         class="autosave-countdown"
         id="save-indicators-countdown"
         aria-live="off"
@@ -97,3 +98,27 @@
 </dialog>
 <datalist id="indicator-type-options"></datalist>
 <script defer src="{{url_for('static',filename='indicators.js')}}"></script>
+{% if vt_assessment_enabled %}
+<dialog id="vt-assessment-dialog" aria-labelledby="vt-assessment-heading"
+  data-endpoint="{{url_for('vt_assessment_status', cid=c.id)}}">
+  <h2 id="vt-assessment-heading">VT Assessment</h2>
+  <p>{{c.number}} · {{c.name}}</p>
+  <p id="vt-assessment-progress" role="status"></p>
+  <div class="indicator-table-wrap" id="vt-assessment-results" hidden>
+    <table class="indicator-table">
+      <thead><tr><th scope="col">Type</th><th scope="col">Indicator</th><th scope="col"><button type="button" data-sort="filename">Filename</button></th>
+        <th scope="col">Section</th><th scope="col">VT detection ratio</th><th scope="col">File type</th>
+        <th scope="col"><button type="button" data-sort="size">Size</button></th><th scope="col">Availability</th><th scope="col">Integrations</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+  <p id="vt-assessment-copy-status" role="status"></p>
+  <div class="dialog-actions">
+    <button type="button" id="vt-assessment-start">Start new assessment</button>
+    <form method="dialog"><button type="submit">Close</button></form>
+  </div>
+</dialog>
+{% endif %}
+<link rel="stylesheet" href="{{url_for('static',filename='integration-icon.css')}}">
+<script defer src="{{url_for('static',filename='integration-icon.js')}}"></script>
+<script defer src="{{url_for('static',filename='vt-assessment.js')}}"></script>

@@ -38,13 +38,14 @@ SECTION_ENDPOINTS = {
 }
 SETTINGS_CATEGORY_ENDPOINTS = {
     'general': set(SECTION_ENDPOINTS['settings']) | {'settings_home'},
+    'features': {'account_features', 'save_vt_feature', 'save_vt_credential', 'test_vt_connection'},
     'users': set(SECTION_ENDPOINTS['users']),
     'audit': set(SECTION_ENDPOINTS['audit']),
     'import-export': set(SECTION_ENDPOINTS['import_export']),
 }
 for category in ('users','audit','import_export'):
     SECTION_ENDPOINTS['settings'].update(SECTION_ENDPOINTS.pop(category))
-SECTION_ENDPOINTS['settings'].add('settings_home')
+SECTION_ENDPOINTS['settings'].update(SETTINGS_CATEGORY_ENDPOINTS['features'] | {'settings_home'})
 ENDPOINT_SECTION = {
     endpoint: section
     for section, endpoints in SECTION_ENDPOINTS.items()

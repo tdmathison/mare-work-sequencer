@@ -104,6 +104,15 @@ def register_shell(app, db):
                 active=endpoint in SETTINGS_CATEGORY_ENDPOINTS["general"],
             )
         ]
+        if not user["forced"]:
+            settings.append(
+                dict(
+                    label="Features",
+                    icon="⊞",
+                    url=url_for("account_features"),
+                    active=endpoint in SETTINGS_CATEGORY_ENDPOINTS["features"],
+                )
+            )
         # Match the existing Administrator-only Users and Audit web routes.
         if user["role"] == "Administrator":
             settings.append(

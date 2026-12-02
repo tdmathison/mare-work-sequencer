@@ -44,6 +44,8 @@ Generated from registered routes and reviewed OpenAPI contracts. All rows are im
 | PUT | `/api/v1/cases/{case_id}/draft` | cases:update | NotesUpdateDraftRequest | NotesUpdateDraftResponse | `client.notes.update_draft` | Implemented |
 | GET | `/api/v1/cases/{case_id}/indicators` | indicators:read | None | Indicators | `client.indicators.get` | Implemented |
 | PUT | `/api/v1/cases/{case_id}/indicators` | indicators:write | IndicatorsUpdateRequest | Indicators | `client.indicators.update` | Implemented |
+| GET | `/api/v1/cases/{case_id}/indicators/vt-assessment` | indicators:read | None | IndicatorsVtAssessmentResponse | `client.indicators.vt_assessment` | Implemented |
+| POST | `/api/v1/cases/{case_id}/indicators/vt-assessment` | indicators:write | None | IndicatorsStartVtAssessmentResponse | `client.indicators.start_vt_assessment` | Implemented |
 | GET | `/api/v1/cases/{case_id}/notes` | cases:read | NotesListParams | NotesListResponse | `client.notes.list` | Implemented |
 | POST | `/api/v1/cases/{case_id}/notes` | cases:update | NotesCreateRequest | NotesCreateResponse | `client.notes.create` | Implemented |
 | DELETE | `/api/v1/cases/{case_id}/notes/{note_id}` | cases:update | None | No body | `client.notes.delete` | Implemented |

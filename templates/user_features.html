@@ -1,0 +1,41 @@
+{% extends 'settings_shell.html' %}
+{% from 'base.html' import token %}
+{% from 'components/toggle_switch.html' import switch %}
+{% from 'components/feature_panel.html' import feature_panel %}
+
+{% block settings_content %}
+<h2>Optional Features</h2>
+<p>Enable and configure optional functionality for your MARE Work Sequencer account.</p>
+{% call feature_panel('user-features', 'VirusTotal Assessment',
+        'Assess case indicators using your personal VirusTotal API credentials.', 'vt-feature-description') %}
+    <form class="feature-preference" method="post" action="{{url_for('save_vt_feature')}}">{{token(csrf)}}
+        <input type="hidden" name="enabled" value="0">
+        {{ switch('vt-feature-switch', 'enabled', 'Enable VirusTotal Assessment', checked=vt_feature.enabled,
+                  status=true, describedby='vt-feature-description', value='1') }}
+        <button>Save feature setting</button>
+    </form>
+    <p id="vt-key-status">{{'Configured' if vt_feature.configured else 'Not configured'}}</p>
+    {% if vt_feature.storage_error %}<p>{{vt_feature.storage_error}}</p>{% endif %}
+    <form class="feature-field" id="vt-key-form" method="post" action="{{url_for('save_vt_credential')}}">{{token(csrf)}}
+        <input type="hidden" name="operation" value="save">
+        <label>VirusTotal API Key
+            <input type="password" name="api_key" autocomplete="new-password" maxlength="512" aria-describedby="vt-key-status"
+                {% if vt_feature.configured %}placeholder="••••••••"{% endif %}
+                {% if not vt_feature.enabled or vt_feature.storage_error %}disabled{% endif %}>
+        </label>
+    </form>
+    <div class="feature-actions">
+    <button type="submit" form="vt-key-form" {% if not vt_feature.enabled or vt_feature.storage_error %}disabled{% endif %}>Save API Key</button>
+    {% if vt_feature.configured %}
+    <form method="post" action="{{url_for('save_vt_credential')}}">{{token(csrf)}}
+        <input type="hidden" name="operation" value="remove">
+        <button {% if not vt_feature.enabled %}disabled{% endif %}>Remove API Key</button>
+    </form>
+    {% endif %}
+    <form id="vt-connection-test" method="post" action="{{url_for('test_vt_connection')}}">{{token(csrf)}}
+        <button {% if not vt_feature.enabled or not vt_feature.configured or vt_feature.storage_error %}disabled{% endif %}>Test Connection</button>
+    </form>
+    </div>
+{% endcall %}
+<script defer src="{{url_for('static', filename='vt-connection.js')}}"></script>
+{% endblock %}

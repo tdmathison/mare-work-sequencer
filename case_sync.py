@@ -65,7 +65,7 @@ def synchronized_file(rel):
 
 
 def logical_snapshot(validated, folder):
-    c, sections, refs, records, images, sequence, tags = copy.deepcopy(validated)
+    c, sections, refs, records, images, sequence, tags, _ = copy.deepcopy(validated)
     files = {
         p.relative_to(folder).as_posix(): digest(p)
         for p in sorted(folder.rglob("*"))
@@ -298,6 +298,9 @@ class CaseSync:
 
         @app.before_request
         def start_sync_transaction():
+            # The connection test reserves its own quota transaction before contacting VirusTotal.
+            if request.endpoint == "test_vt_connection":
+                return
             mutating = request.method in ("POST", "PUT", "PATCH", "DELETE")
             case_page = bool(
                 (request.view_args or {}).get("cid")

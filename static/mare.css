@@ -842,7 +842,7 @@ footer {
 
 .indicator-table-wrap{overflow:auto}.indicator-table-wrap table{width:100%;border-collapse:collapse}.indicator-table-wrap th,.indicator-table-wrap td{padding:10px;border:1px solid var(--line);min-width:180px;vertical-align:top}.indicator-table-wrap textarea{width:100%;min-width:160px;margin:0}.indicator-table-wrap th button{font-size:12px;margin-top:8px;padding:6px}#indicator-import-dialog,#indicator-ingest-dialog{width:min(800px,90vw)}
 /* Spreadsheet-style IOC cells share the table grid, without per-cell text boxes. */
-.indicator-table{table-layout:fixed;width:100%;min-width:700px}.indicator-table th:nth-child(1){width:18%}.indicator-table th:nth-child(2){width:32%}.indicator-table th:nth-child(3){width:42%}.indicator-table th:nth-child(4){width:8%}.indicator-table th,.indicator-table td{min-width:0}.indicator-table td[data-column]{white-space:pre-wrap;overflow-wrap:anywhere;cursor:text;outline:none}.indicator-table td[data-column]:focus{background:#d9ae5810;box-shadow:inset 0 0 0 2px var(--accent)}.indicator-table .indicator-delete{display:block;padding:2px 6px;font-size:12px;line-height:1.4;margin:0}.indicator-table td[contenteditable="false"]{cursor:default}
+.indicator-table{table-layout:fixed;width:100%;min-width:700px}.indicator-table th:nth-child(1){width:18%}.indicator-table th:nth-child(2){width:32%}.indicator-table th:nth-child(3){width:29%}.indicator-table th:nth-child(4){width:13%}.indicator-table th:nth-child(5){width:8%}.indicator-table th,.indicator-table td{min-width:0}.indicator-table td[data-column]{white-space:pre-wrap;overflow-wrap:anywhere;cursor:text;outline:none}.indicator-table td[data-column]:focus{background:#d9ae5810;box-shadow:inset 0 0 0 2px var(--accent)}.indicator-table .indicator-delete{display:block;padding:2px 6px;font-size:12px;line-height:1.4;margin:0}.indicator-table td[contenteditable="false"]{cursor:default}
 
 .indicator-table tbody td{padding:4px 8px;line-height:1.4;height:auto;vertical-align:top}.indicator-table tbody tr{height:auto}
 
@@ -1068,3 +1068,12 @@ input.indicator-type-input::-webkit-calendar-picker-indicator { opacity:0; }
 
 /* Automatic package disposition reuses the former unresolved indicator. */
 .readiness-icon.empty{color:var(--muted)}
+
+#vt-assessment-dialog{box-sizing:border-box;width:min(96vw,1120px);max-width:1120px;max-height:90vh;overflow:auto}
+#vt-assessment-progress{white-space:pre-line}
+#vt-assessment-results th button{margin:0;padding:0;background:none;border:0;color:inherit;text-decoration:underline}
+#vt-assessment-results td button{margin:0 0 0 6px;padding:1px 4px;font-size:12px}
+#vt-assessment-results td:first-child{width:9%}
+#vt-assessment-results td:nth-child(2){width:17%}
+#vt-assessment-results .indicator-table th{width:auto}
+#vt-assessment-results td{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

@@ -7,7 +7,7 @@
 {% for tab in settings_tabs %}{{item(tab.label, 'settings-tab-'+tab.key, active=settings_category==tab.key, href=tab.url)}}{% endfor %}
 {% endcall %}
 <section id="settings-content" data-category="{{settings_category}}">{% block settings_content %}{% endblock %}</section>
-{% if settings_category in ('general','users') %}
+{% if settings_category in ('general','features','users') %}
 <dialog id="settings-unsaved" aria-labelledby="settings-unsaved-heading">
 <h2 id="settings-unsaved-heading">Unsaved changes</h2><p id="settings-unsaved-message">Save your changes before leaving this category?</p>
 <div class="settings-dialog-actions"><button type="button" data-settings-choice="save">Save and continue</button><button type="button" data-settings-choice="discard">Discard changes</button><button type="button" data-settings-choice="cancel">Cancel</button></div>
