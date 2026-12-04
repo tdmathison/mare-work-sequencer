@@ -95,6 +95,29 @@ python3 -m flask --env-file mws.env --app app run \
     --port 8000
 ```
 
+#### Local DropZone over HTTP
+
+For a controlled local DropZone instance, add both settings to the project
+`.env` loaded by Flask, or to the development `mws.env` passed with
+`--env-file`. List only administrator-approved internal DropZone origins.
+
+```dotenv
+MWS_DROPZONE_ALLOW_HTTP=true
+MWS_DROPZONE_DESTINATIONS=http://localhost:8001
+```
+
+Start MWS from the checkout with `python3 -m flask --env-file mws.env --app app run`
+when using the custom file name, and restart the Flask process after edits. An
+exported setting takes precedence over the file. Check the startup log for
+`DropZone HTTP development support is enabled`, then enter the exact approved
+origin under Settings → Features. HTTP sends API tokens without TLS encryption. Keep
+`MWS_DROPZONE_ALLOW_HTTP=false` in production and use HTTPS with a trusted certificate.
+
+`MWS_DROPZONE_DESTINATIONS` accepts comma-separated internal origins. Existing
+`origin=TLP:AMBER` entries still approve the origin. The former TLP suffix no
+longer gates internal DropZone availability. Case TLP still governs disclosure,
+and DropZone enforces acquisition and file access permissions.
+
 #### Production credential encryption with systemd
 
 Use the protected environment file already loaded by your service. Both

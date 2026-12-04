@@ -124,6 +124,19 @@ def public_settings(connection, user):
     return {'enabled': active, 'configured': configured, 'storage_error': storage_error}
 
 
+def render_account_features(connection, *, dropzone_draft=None, dropzone_error=None, status=200):
+    from dropzone import settings as dropzone_settings
+
+    dz_feature = dropzone_settings(connection, g.user)
+    response = make_response(render_template(
+        'user_features.html', vt_feature=public_settings(connection, g.user),
+        dz_feature=dz_feature, dz_draft=dropzone_draft or dz_feature, dz_error=dropzone_error,
+        dz_allow_http=current_app.config['MWS_DROPZONE_ALLOW_HTTP'],
+    ), status)
+    response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
 def register_user_features(app, db, now, audit):
     with app.app_context():
         initialize(db())
@@ -131,9 +144,7 @@ def register_user_features(app, db, now, audit):
 
     @app.get('/settings/features')
     def account_features():
-        response = make_response(render_template('user_features.html', vt_feature=public_settings(db(), g.user)))
-        response.headers['Cache-Control'] = 'no-store'
-        return response
+        return render_account_features(db())
 
     @app.post('/account/features/virustotal')
     def save_vt_feature():

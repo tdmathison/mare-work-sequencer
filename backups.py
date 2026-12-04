@@ -18,6 +18,8 @@ from pathlib import Path, PurePosixPath
 from flask import url_for, request, g, render_template, send_file, flash, redirect
 from indicators import load_table, validate_sections, DEFAULT_COLUMNS
 from vt_assessment import export_reports, restore_reports, validate_reports
+from dropzone import (detach_changed, export_associations, export_unresolved, restore_associations,
+                      restore_unresolved, validate_associations, validate_unresolved)
 from references import load_references
 from reporting import SECTIONS, is_backup
 from mip import CATEGORIES
@@ -188,7 +190,9 @@ def validate_metadata(meta, *, allow_legacy_tags=False):
         raise ValueError('Invalid figure sequence.')
     reports = validate_reports(meta.get('vt_indicator_reports', []), sections)
     return (c, sections, refs, clean, images, max([sequence]+[i['figure'] for i in images]),
-            validate_tags(meta.get('tagging'), allow_legacy=allow_legacy_tags), reports)
+            validate_tags(meta.get('tagging'), allow_legacy=allow_legacy_tags), reports,
+            validate_associations(meta.get('dropzone_associations', []), sections),
+            validate_unresolved(meta.get('dropzone_unresolved_requests', [])))
 
 
 def register_backups(app, ROOT, db, case, package, ensure_package, build_archive, allocate, audit, now):
@@ -199,6 +203,12 @@ def register_backups(app, ROOT, db, case, package, ensure_package, build_archive
         reports = export_reports(db(), cid, data['indicators']['sections'])
         if reports:
             data['vt_indicator_reports'] = reports
+        associations = export_associations(db(), cid, data['indicators']['sections'])
+        if associations:
+            data['dropzone_associations'] = associations
+        unresolved = export_unresolved(db(), cid)
+        if unresolved:
+            data['dropzone_unresolved_requests'] = unresolved
         data['case'].update(case_impact.fields(c))
         owner = db().execute('SELECT username,user_uuid FROM users WHERE id=?',
                              (c['owner'],)).fetchone()
@@ -755,8 +765,11 @@ def register_backups(app, ROOT, db, case, package, ensure_package, build_archive
         return result
 
     def restore_records(connection, cid, validated):
-        c, sections, refs, rows, images, sequence, tags, reports = validated
+        c, sections, refs, rows, images, sequence, tags, reports, associations, unresolved = validated
         restore_reports(connection, cid, reports)
+        detach_changed(connection, cid, sections, g.user['username'], now())
+        restore_associations(connection, cid, associations, sections)
+        restore_unresolved(connection, cid, unresolved, sections)
         for table in ('notes','tasks','history','deferred','readiness','artifacts','indicator_tables','indicator_sections','reference_tables','report_images','figure_sequence','task_groups','task_collection_applications'):
             connection.execute(f'DELETE FROM {table} WHERE case_id=?', (cid,))
         connection.execute('DELETE FROM case_tags WHERE case_id=?', (cid,))

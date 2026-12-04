@@ -37,5 +37,38 @@
     </form>
     </div>
 {% endcall %}
-<script defer src="{{url_for('static', filename='vt-connection.js')}}"></script>
+{% call feature_panel('user-features', 'DropZone Integration',
+        'Submit reviewed file hashes to an approved internal DropZone server.', 'dz-feature-description') %}
+<form id="dz-settings" class="feature-field" method="post" action="{{url_for('save_dropzone_settings')}}"
+      data-test="{{url_for('test_dropzone_connection')}}">{{token(csrf)}}
+    <input type="hidden" name="operation" value="save">
+    {{ switch('dz-feature-switch', 'enabled', 'Enable DropZone Integration', checked=dz_draft.enabled,
+              status=true, describedby='dz-feature-description', value='1') }}
+    <label>DropZone server URL
+        <input type="url" name="origin" value="{{dz_draft.origin}}" maxlength="300" placeholder="https://dropzone.example.org"
+               aria-describedby="dz-origin-help dz-http-warning">
+    </label>
+    <p id="dz-origin-help">{{ 'Enter the HTTP or HTTPS origin of your DropZone server. HTTP is enabled for development use.' if dz_allow_http else 'Enter the HTTPS origin of your DropZone server.' }}</p>
+    <p id="dz-http-warning" class="muted" {% if not dz_draft.origin.lower().startswith('http://') %}hidden{% endif %}>HTTP transmits API credentials without TLS encryption.</p>
+    <label>DropZone API token
+        <input type="password" name="api_token" autocomplete="new-password" maxlength="512" aria-describedby="dz-token-status"
+            {% if dz_feature.configured %}placeholder="Enter a new token to replace the saved token"{% endif %}>
+    </label>
+    <p id="dz-token-status">{{'Token configured. Leave blank to keep it.' if dz_feature.configured else 'Token not configured.'}}</p>
+    <p>Last successful verification for saved settings <span id="dz-verified">{{dz_feature.verified or 'Never'}}</span></p>
+    {% if dz_error %}<p class="notice" role="alert">{{dz_error}}</p>{% endif %}
+    <p id="dz-test-status" class="notice" role="status">Connection testing requires the Features page script.</p>
+    <div class="feature-actions">
+        <button type="submit">Save Settings</button>
+        <button type="button" id="dz-test" disabled>Test Connection</button>
+    </div>
+</form>
+{% if dz_feature.configured %}
+<form method="post" action="{{url_for('save_dropzone_settings')}}">{{token(csrf)}}
+    <input type="hidden" name="operation" value="remove">
+    <button type="submit">Remove Token</button>
+</form>
+{% endif %}
+{% endcall %}
+<script defer src="{{url_for('static', filename='vt-connection.js', v='dropzone-settings-http')}}"></script>
 {% endblock %}

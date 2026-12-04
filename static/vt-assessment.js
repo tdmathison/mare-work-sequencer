@@ -40,11 +40,13 @@
   function renderLinks() {
     for (const cell of root.querySelectorAll(".indicator-integrations")) {
       const report = integrations[cell.dataset.indicatorId];
+      const currentIcon = cell.querySelector('[data-integration="vt"]');
       if (report?.type === cell.dataset.type && report.value === cell.dataset.value && tooltip[report.status]) {
         const icon = badge(report);
-        if (!cell.firstChild?.isEqualNode(icon)) cell.replaceChildren(icon);
+        if (currentIcon && !currentIcon.isEqualNode(icon)) currentIcon.replaceWith(icon);
+        if (!currentIcon) cell.prepend(icon);
       } else {
-        cell.replaceChildren();
+        currentIcon?.remove();
       }
     }
   }
@@ -73,6 +75,7 @@
   function render(data) {
     integrations = data.integrations;
     renderLinks();
+    root.dispatchEvent(new Event("vt-integrations-updated"));
     const job = data.assessment;
     const running = ["queued", "running"].includes(job?.status);
     open.disabled = Boolean(data.disabled_reason);

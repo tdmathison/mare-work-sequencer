@@ -1069,7 +1069,7 @@ input.indicator-type-input::-webkit-calendar-picker-indicator { opacity:0; }
 /* Automatic package disposition reuses the former unresolved indicator. */
 .readiness-icon.empty{color:var(--muted)}
 
-#vt-assessment-dialog{box-sizing:border-box;width:min(96vw,1120px);max-width:1120px;max-height:90vh;overflow:auto}
+.indicator-assessment-dialog{box-sizing:border-box;width:min(96vw,1120px);max-width:1120px;max-height:90vh;overflow:auto}
 #vt-assessment-progress{white-space:pre-line}
 #vt-assessment-results th button{margin:0;padding:0;background:none;border:0;color:inherit;text-decoration:underline}
 #vt-assessment-results td button{margin:0 0 0 6px;padding:1px 4px;font-size:12px}
@@ -1077,3 +1077,17 @@ input.indicator-type-input::-webkit-calendar-picker-indicator { opacity:0; }
 #vt-assessment-results td:nth-child(2){width:17%}
 #vt-assessment-results .indicator-table th{width:auto}
 #vt-assessment-results td{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.dropzone-selection .indicator-table { min-width: 0; }
+.dropzone-selection .indicator-table th,
+.dropzone-selection .indicator-table td {
+    min-width: 0;
+    padding-inline: clamp(4px, 1vw, 10px);
+    overflow-wrap: anywhere;
+}
+.dropzone-selection .indicator-table th:nth-child(1) { width: 10%; }
+.dropzone-selection .indicator-table th:nth-child(2) { width: 14%; }
+.dropzone-selection .indicator-table th:nth-child(3),
+.dropzone-selection .indicator-table th:nth-child(4) { width: 24%; }
+.dropzone-selection .indicator-table th:nth-child(5),
+.dropzone-selection .indicator-table th:nth-child(6) { width: 14%; }
