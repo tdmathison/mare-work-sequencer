@@ -38,7 +38,7 @@ SECTION_ENDPOINTS = {
 }
 SETTINGS_CATEGORY_ENDPOINTS = {
     'general': set(SECTION_ENDPOINTS['settings']) | {'settings_home'},
-    'features': {'account_features', 'save_vt_feature', 'save_vt_credential', 'test_vt_connection'},
+    'features': {'account_features', 'save_vt_feature', 'save_vt_credential', 'test_vt_connection', 'save_dropzone_settings', 'test_dropzone_connection'},
     'users': set(SECTION_ENDPOINTS['users']),
     'audit': set(SECTION_ENDPOINTS['audit']),
     'import-export': set(SECTION_ENDPOINTS['import_export']),

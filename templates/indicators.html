@@ -5,6 +5,8 @@
   data-case-id="{{c.id}}"
   data-locked="{{'true' if indicators_readonly else 'false'}}"
   data-csrf="{{csrf}}"
+  data-dz-status="{{url_for('dropzone_status', cid=c.id)}}"
+  data-dz-poll="{{url_for('dropzone_poll', cid=c.id)}}"
   data-vt-reports="{{url_for('vt_report_links', cid=c.id)}}"
 >
   <div class="heading">
@@ -30,7 +32,9 @@
     <div class="report-actions">
       <button type="button" id="add-indicator-section">Add new section</button
       ><button type="button" id="download-indicator-stix">Download STIX</button><button type="button" id="save-indicators">Save table</button
-      >{% if vt_assessment_enabled %}<span id="vt-assessment-trigger" tabindex="0" title="Loading assessment availability" aria-describedby="vt-assessment-reason"><button type="button" id="vt-assessment-open" disabled><span aria-hidden="true">⌕</span> VT Assessment</button></span><span id="vt-assessment-reason" class="muted" role="status"></span>{% endif %}<span
+      >{% if vt_assessment_enabled %}<span id="vt-assessment-trigger" tabindex="0" title="Loading assessment availability" aria-describedby="vt-assessment-reason"><button type="button" id="vt-assessment-open" disabled><span aria-hidden="true">⌕</span> VT Assessment</button></span><span id="vt-assessment-reason" class="muted" role="status"></span>{% endif %}
+      {% if dropzone_enabled %}<button type="button" id="dz-open" disabled>Submit to DropZone</button>
+      <span id="dz-readiness" class="muted" role="status"></span>{% endif %}<span
         class="autosave-countdown"
         id="save-indicators-countdown"
         aria-live="off"
@@ -99,7 +103,7 @@
 <datalist id="indicator-type-options"></datalist>
 <script defer src="{{url_for('static',filename='indicators.js')}}"></script>
 {% if vt_assessment_enabled %}
-<dialog id="vt-assessment-dialog" aria-labelledby="vt-assessment-heading"
+<dialog id="vt-assessment-dialog" class="indicator-assessment-dialog" aria-labelledby="vt-assessment-heading"
   data-endpoint="{{url_for('vt_assessment_status', cid=c.id)}}">
   <h2 id="vt-assessment-heading">VT Assessment</h2>
   <p>{{c.number}} · {{c.name}}</p>
@@ -122,3 +126,32 @@
 <link rel="stylesheet" href="{{url_for('static',filename='integration-icon.css')}}">
 <script defer src="{{url_for('static',filename='integration-icon.js')}}"></script>
 <script defer src="{{url_for('static',filename='vt-assessment.js')}}"></script>
+
+<button type="button" id="dz-refresh" hidden>Refresh DropZone requests</button>
+<p id="dz-feedback" role="status"></p>
+<details id="dz-history" hidden>
+  <summary>Recent DropZone requests</summary>
+  <ul></ul>
+</details>
+{% if dropzone_enabled %}
+<dialog id="dz-dialog" class="indicator-assessment-dialog" aria-labelledby="dz-heading">
+  <h2 id="dz-heading">Submit to DropZone</h2>
+  <p id="dz-destination"></p>
+  <p>Confirm that sending these hashes to the approved internal DropZone service complies with your organization’s handling policy.
+     The case TLP remains in effect for disclosure. DropZone checks your acquisition permissions and applies its provider, storage and usage policies.</p>
+  <div class="indicator-table-wrap dropzone-selection">
+    <table class="indicator-table">
+      <thead><tr><th scope="col">Select</th><th scope="col">Type</th><th scope="col">Indicator</th>
+        <th scope="col">Hash</th><th scope="col">VirusTotal</th><th scope="col">DropZone</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+  <p id="dz-count" role="status"></p>
+  <p id="dz-submit-status" role="status"></p>
+  <div class="dialog-actions">
+    <button type="button" id="dz-confirm" disabled>Confirm submission</button>
+    <form method="dialog"><button type="submit" id="dz-cancel">Cancel</button></form>
+  </div>
+</dialog>
+{% endif %}
+<script defer src="{{url_for('static',filename='dropzone.js')}}"></script>

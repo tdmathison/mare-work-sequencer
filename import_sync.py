@@ -686,8 +686,13 @@ class ImportSync:
         if classification == "unchanged":
             from case_notes import merge_history
             from vt_assessment import restore_reports
+            from dropzone import restore_associations, restore_unresolved
+            from indicators import load_table
             merge_history(self.db(),cid,validated[3]["notes"])
             restore_reports(self.db(), cid, validated[7])
+            sections = load_table(self.db, cid)['sections']
+            restore_associations(self.db(), cid, validated[8], sections)
+            restore_unresolved(self.db(), cid, validated[9], sections)
             if source:
                 self.sync.merge_graph(source["case_uuid"], nodes)
                 combined = self.sync.graph(source["case_uuid"])

@@ -354,6 +354,9 @@ def register_indicators(app, ROOT, db, case, package, ensure_package, mark_pendi
                                (cid, json.dumps(columns), json.dumps(rows), revision+1))
             connection.execute(
                 'INSERT OR REPLACE INTO indicator_sections VALUES(?,?)', (cid, json.dumps(sections)))
+            from dropzone import detach_changed
+
+            detach_changed(connection, cid, sections, g.user['username'], datetime.now().astimezone().isoformat())
         table = load_table(db, cid)
         root = ensure_package(cid)/'iocs'
         queue_outputs(cid,table)

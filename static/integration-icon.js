@@ -1,10 +1,12 @@
 (() => {
-  window.MareIntegrationIcon = function ({ integration, label, status, tooltip, url }) {
+  window.MareIntegrationIcon = function ({ integration, label, status, tooltip, url, allowHttp = false }) {
     let destination;
     if (url) {
       try {
         const candidate = new URL(url);
-        if (candidate.protocol === "https:" && !candidate.username && !candidate.password) {
+        const supported = candidate.protocol === "https:" ||
+          (integration === "dz" && allowHttp && candidate.protocol === "http:");
+        if (supported && !candidate.username && !candidate.password) {
           destination = candidate;
         }
       } catch {

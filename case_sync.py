@@ -65,7 +65,7 @@ def synchronized_file(rel):
 
 
 def logical_snapshot(validated, folder):
-    c, sections, refs, records, images, sequence, tags, _ = copy.deepcopy(validated)
+    c, sections, refs, records, images, sequence, tags = copy.deepcopy(validated[:7])
     files = {
         p.relative_to(folder).as_posix(): digest(p)
         for p in sorted(folder.rglob("*"))
@@ -298,8 +298,9 @@ class CaseSync:
 
         @app.before_request
         def start_sync_transaction():
-            # The connection test reserves its own quota transaction before contacting VirusTotal.
-            if request.endpoint == "test_vt_connection":
+            # External calls use short local transactions. DropZone commits its reservation before sending.
+            if request.endpoint in ("test_vt_connection", "save_dropzone_settings", "test_dropzone_connection",
+                                    "dropzone_submit", "dropzone_poll"):
                 return
             mutating = request.method in ("POST", "PUT", "PATCH", "DELETE")
             case_page = bool(
