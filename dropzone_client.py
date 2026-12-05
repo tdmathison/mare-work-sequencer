@@ -12,7 +12,7 @@ from urllib.request import Request
 from vt_assessment import build_opener, TrustConfigurationError
 
 ACQUISITIONS = '/api/v1/files/acquisitions/'
-PROBE_ID = '00000000-0000-0000-0000-000000000000'
+PROBE_ENDPOINT = ACQUISITIONS + '{job_id}'
 KNOWN_CODES = frozenset("""
     authentication_required permission_denied job_not_found invalid_hash unsupported_provider
     user_busy queue_full invalid_credentials provider_permissions disabled missing_credentials
@@ -67,7 +67,14 @@ class DropZoneError(ValueError):
         messages = {
             'authentication_required': 'DropZone authentication required. Check the API token.',
             'permission_denied': 'DropZone permission denied. The token and its owner need acquisition access.',
-            'unsupported_api': 'The required DropZone acquisition status capability is unavailable (unsupported API).',
+            'unsupported_api': 'The required DropZone acquisition status capability is unavailable (unsupported API). '
+                               'Check that the server exposes the DropZone v1 acquisition status endpoint.',
+            'invalid_probe_request': 'DropZone rejected the connection test request (HTTP 400). '
+                                     'Check the configured server hostname, reverse proxy, and DropZone API version.',
+            'probe_invalid_host': 'DropZone rejected the HTTP Host header. Use an origin whose hostname '
+                                  'is allowed by DropZone, and check the reverse proxy Host forwarding.',
+            'probe_redirect': 'DropZone redirected the connection test. Use the final DropZone server origin.',
+            'probe_invalid_json': 'DropZone returned invalid JSON during the connection test.',
             'unexpected_response': 'DropZone returned an unexpected API response.',
             'connection_timeout': 'The connection to DropZone timed out.',
             'server_unreachable': 'The DropZone server is unreachable. Check the URL, network, and proxy settings.',
@@ -110,31 +117,50 @@ class DropZoneClient:
                 response = error
             with response:
                 status = response.code
-                if probe and status in (401, 403, 405, 501):
-                    code = {401: 'authentication_required', 403: 'permission_denied'}.get(status, 'unsupported_api')
-                    raise DropZoneError(code, status)
-                if response.headers.get_content_type() != 'application/json':
-                    code = 'unexpected_response' if probe and status != 404 else 'unsupported_api'
-                    raise DropZoneError(code, status)
                 stream = response.fp
                 if status >= 400 and isinstance(stream, http.client.HTTPResponse):
                     stream = stream.fp
                 socket = getattr(getattr(stream, 'raw', None), '_sock', None)
                 if socket is not None:
                     socket.settimeout(self.read_timeout)
+                if probe:
+                    code = {
+                        400: 'invalid_probe_request', 401: 'authentication_required', 403: 'permission_denied',
+                        405: 'unsupported_api', 422: 'invalid_probe_request', 501: 'unsupported_api',
+                    }.get(status)
+                    if 300 <= status < 400:
+                        code = 'probe_redirect'
+                    if (status == 400 and response.headers.get_content_type() == 'text/plain' and
+                            response.read(64).strip() == b'Invalid host header'):
+                        code = 'probe_invalid_host'
+                    if code:
+                        raise DropZoneError(code, status)
+                if response.headers.get_content_type() != 'application/json':
+                    code = 'unexpected_response' if probe and status != 404 else 'unsupported_api'
+                    raise DropZoneError(code, status)
                 body = response.read(65537)
-                result = json.loads(body) if len(body) <= 65536 else None
+                try:
+                    result = json.loads(body) if len(body) <= 65536 else None
+                except ValueError:
+                    if probe:
+                        raise DropZoneError('probe_invalid_json', status) from None
+                    raise
                 if not isinstance(result, dict):
                     raise DropZoneError('unexpected_response', status)
-                if probe or status != expected:
+                if probe:
+                    detail = result.get('detail')
+                    if status != 404:
+                        raise DropZoneError('unexpected_response', status)
+                    if not isinstance(detail, dict) or detail.get('code') != 'job_not_found':
+                        raise DropZoneError('unsupported_api', status)
+                    if not isinstance(detail.get('message'), str) or not detail['message']:
+                        raise DropZoneError('unexpected_response', status)
+                    return status
+                if status != expected:
                     detail = result.get('detail')
                     code = error_code(detail.get('code')) if isinstance(detail, dict) else 'unexpected_response'
-                    if probe and status == 404 and code == 'job_not_found':
-                        return status
                     if status in (401, 403) and code == 'unexpected_response':
                         code = 'authentication_required' if status == 401 else 'permission_denied'
-                    if probe and status == 404:
-                        code = 'unsupported_api'
                     raise DropZoneError(code, status)
                 return result
         except DropZoneError:
@@ -156,8 +182,9 @@ class DropZoneClient:
             raise DropZoneError(code, status) from None
 
     def verify(self):
-        # Stable main checks files:acquire and the token owner's current role before looking up the job.
-        return self.request(ACQUISITIONS + PROBE_ID, 404, probe=True)
+        # Stable v1 authorizes the token before looking up the job. A fresh job ID
+        # uses the normal UUID format and is overwhelmingly unlikely to name a stored job.
+        return self.request(ACQUISITIONS + str(uuid.uuid4()), 404, probe=True)
 
     def submit(self, digest):
         return self.request('/api/v1/files/acquire', 202, {'provider': 'virustotal', 'file_hash': digest})
