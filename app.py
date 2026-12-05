@@ -61,6 +61,8 @@ app.config.update(SECRET_KEY=os.environ.get('MARE_SECRET_KEY') or secret.read_te
                   MWS_CREDENTIAL_ENCRYPTION_KEY=os.environ.get(MASTER_KEY),
                   MWS_DROPZONE_ALLOW_HTTP=os.environ.get('MWS_DROPZONE_ALLOW_HTTP', '').strip().lower()
                   in {'1', 'true', 'yes', 'on'},
+                  MWS_DROPZONE_VERIFY_TLS=os.environ.get('MWS_DROPZONE_VERIFY_TLS', '').strip().lower()
+                  not in {'0', 'false', 'no', 'off'},
                   SESSION_COOKIE_SAMESITE='Lax', SESSION_COOKIE_SECURE=os.environ.get('MARE_SECURE_COOKIES') == '1', PERMANENT_SESSION_LIFETIME=28800)
 
 

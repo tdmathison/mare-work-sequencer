@@ -132,6 +132,7 @@ def render_account_features(connection, *, dropzone_draft=None, dropzone_error=N
         'user_features.html', vt_feature=public_settings(connection, g.user),
         dz_feature=dz_feature, dz_draft=dropzone_draft or dz_feature, dz_error=dropzone_error,
         dz_allow_http=current_app.config['MWS_DROPZONE_ALLOW_HTTP'],
+        dz_verify_tls=current_app.config['MWS_DROPZONE_VERIFY_TLS'],
     ), status)
     response.headers['Cache-Control'] = 'no-store'
     return response

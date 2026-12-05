@@ -752,3 +752,105 @@ def test_internal_destination_readiness_reports_actual_configuration_problem(wor
     assert 'not approved as an internal service' in client.get(path).json['reason']
     assert submit(client, post, path).status_code == 403
     assert not server.calls
+
+
+@pytest.mark.parametrize('value,expected', [
+    (None, True), ('true', True), ('1', True), ('on', True), ('yes', True),
+    (' FALSE ', False), ('0', False), ('off', False), ('no', False),
+    ('', True), ('typo', True),
+])
+def test_tls_config_from_environment_file(tmp_path, value, expected):
+    checkout = Path(__file__).resolve().parents[1]
+    env_file = tmp_path / 'mws.env'
+    env_file.write_text('' if value is None else f"MWS_DROPZONE_VERIFY_TLS='{value}'\n")
+    environment = {**os.environ, 'PYTHONPATH': str(checkout), 'MARE_DATA_DIR': str(tmp_path / 'data')}
+    environment.pop('MWS_DROPZONE_VERIFY_TLS', None)
+    environment.pop('FLASK_SKIP_DOTENV', None)
+    result = subprocess.run(
+        [sys.executable, '-m', 'flask', '--env-file', str(env_file), '--app', 'app', 'shell'],
+        cwd=tmp_path, env=environment, text=True, capture_output=True, check=True,
+        input="print('TLS_CONFIG=' + repr(app.config['MWS_DROPZONE_VERIFY_TLS']))\n",
+    )
+    assert f'TLS_CONFIG={expected}' in result.stdout
+    diagnostic = 'enabled' if expected else 'disabled by administrator configuration'
+    assert f'DropZone TLS certificate verification: {diagnostic}' in result.stderr
+
+
+@pytest.mark.parametrize('prefix', ['', '/mws'])
+def test_dropzone_tls_override_applies_to_probe_submit_and_poll(workflow, monkeypatch, prefix):
+    import vt_assessment
+
+    server, _, cid, _, path = workflow
+    mounted = app.wsgi_app
+    while not isinstance(mounted, MountMiddleware):
+        mounted = mounted.app
+    monkeypatch.setattr(mounted, 'prefix', prefix)
+    monkeypatch.setitem(app.config, 'SESSION_COOKIE_PATH', prefix or '/')
+    monkeypatch.setitem(app.config, 'MWS_DROPZONE_VERIFY_TLS', False)
+    monkeypatch.setitem(app.config, 'MWS_DROPZONE_ALLOW_HTTP', False)
+    contexts = []
+
+    def opener(*, context=None):
+        contexts.append(context)
+        return server
+
+    monkeypatch.setattr(dropzone_client, 'build_opener', opener)
+    client = app.test_client()
+    base = f'http://localhost{prefix}/'
+    with client.session_transaction(base_url=base) as session:
+        session.update(uid=1, version=1, csrf='tls')
+
+    def post(route, **fields):
+        return client.post(route, base_url=base, data={'csrf': 'tls', **fields})
+
+    warning = b'TLS certificate verification is disabled for DropZone connections by the application administrator.'
+    assert warning in client.get('/settings/features', base_url=base).data
+    assert post(SETTINGS + '/test', origin='https://unapproved.example.test', api_token=TOKEN).status_code == 400
+    assert post(SETTINGS + '/test', origin=ORIGIN.replace('https:', 'http:'), api_token=TOKEN).status_code == 400
+    assert not contexts and not server.calls
+    assert post(SETTINGS, operation='save', enabled='1', origin=ORIGIN, api_token=TOKEN).status_code == 303
+    assert post(SETTINGS + '/test', origin=ORIGIN).json['verified']
+    row = client.get(path, base_url=base).json['rows'][0]
+    assert post(path, origin=ORIGIN, tlp='TLP:AMBER', confirmed='1',
+                indicator_id=row['indicator_id'], digest=row['digest']).json['state'] == 'pending'
+    request_id = client.get(path, base_url=base).json['pending'][0]
+    assert post(path + '/status', request_id=request_id).json['state'] == 'confirmed'
+    assert len(contexts) == 3
+    assert all(context.verify_mode == ssl.CERT_NONE and not context.check_hostname for context in contexts)
+    assert vt_assessment.trusted_tls_context().verify_mode == ssl.CERT_REQUIRED
+
+    monkeypatch.setitem(app.config, 'MWS_DROPZONE_VERIFY_TLS', True)
+    assert warning not in client.get('/settings/features', base_url=base).data
+    assert post(SETTINGS + '/test', origin=ORIGIN).json['verified']
+    assert contexts[-1] is None
+
+
+def test_dropzone_tls_override_preserves_custom_ca_and_redirect_policy(monkeypatch, tmp_path):
+    from urllib.request import Request, HTTPSHandler
+    import certifi
+    import vt_assessment
+
+    monkeypatch.setattr(dropzone_client, 'build_opener', vt_assessment.build_opener)
+    monkeypatch.setenv('REQUESTS_CA_BUNDLE', certifi.where())
+
+    def tls_context(opener):
+        return next(handler._context for handler in opener.handlers if isinstance(handler, HTTPSHandler))
+
+    verified = tls_context(dropzone_client.DropZoneClient(ORIGIN, TOKEN, 4, 6).opener)
+    assert verified.verify_mode == ssl.CERT_REQUIRED and verified.check_hostname and verified.get_ca_certs()
+
+    monkeypatch.setenv('REQUESTS_CA_BUNDLE', str(tmp_path / 'missing.pem'))
+    with pytest.raises(dropzone_client.DropZoneError, match='trust could not be configured'):
+        dropzone_client.DropZoneClient(ORIGIN, TOKEN, 4, 6)
+    transport = dropzone_client.DropZoneClient(ORIGIN, TOKEN, 4, 6, verify_tls=False)
+    context = tls_context(transport.opener)
+    assert context.verify_mode == ssl.CERT_NONE and not context.check_hostname
+    redirect = next(handler for handler in transport.opener.handlers if isinstance(handler, vt_assessment.NoRedirect))
+    request = Request(ORIGIN, headers={'Authorization': 'Bearer ' + TOKEN})
+    assert redirect.redirect_request(request, None, 302, 'Found', {}, 'https://unapproved.example.test') is None
+
+    with pytest.raises(vt_assessment.TrustConfigurationError):
+        vt_assessment.build_opener()
+    monkeypatch.setenv('REQUESTS_CA_BUNDLE', certifi.where())
+    vt_context = tls_context(vt_assessment.build_opener())
+    assert vt_context.verify_mode == ssl.CERT_REQUIRED and vt_context.check_hostname

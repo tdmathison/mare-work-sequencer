@@ -219,3 +219,17 @@ the target host. This development environment does not include Nginx/systemd.
 
 Proxy semantics: [Nginx proxy_pass](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_pass).
 Header trust: [Werkzeug ProxyFix](https://werkzeug.palletsprojects.com/en/stable/middleware/proxy_fix/).
+
+### DropZone TLS certificate verification
+
+Leave `MWS_DROPZONE_VERIFY_TLS=true` in `/etc/mws/mws.env` for normal operation.
+For an internal CA, set an existing trust bundle variable such as
+`REQUESTS_CA_BUNDLE` to the trusted CA bundle.
+
+If an approved internal DropZone server has a certificate issue that cannot
+be corrected immediately, set `MWS_DROPZONE_VERIFY_TLS=false` in that file
+and restart MWS. HTTPS still encrypts the connection, but MWS cannot
+cryptographically verify the DropZone server's identity. The destination
+allowlist still applies. Restore verification and restart MWS after a valid
+certificate is installed. The same setting can be supplied through Flask's
+development environment file.

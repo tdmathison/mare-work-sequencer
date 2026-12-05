@@ -131,7 +131,14 @@ class TrustConfigurationError(ValueError):
     pass
 
 
-def build_opener():
+def build_opener(*, context=None):
+    if context is None:
+        context = trusted_tls_context()
+    # urllib installs the standard environment-aware ProxyHandler by default.
+    return urllib_opener(HTTPSHandler(context=context), NoRedirect)
+
+
+def trusted_tls_context():
     bundle = next((os.environ[name] for name in (
         'REQUESTS_CA_BUNDLE', 'CURL_CA_BUNDLE', 'SSL_CERT_FILE'
     ) if os.environ.get(name)), None)
@@ -145,8 +152,7 @@ def build_opener():
             context.load_verify_locations(cafile=certifi.where())
     except (OSError, ValueError):
         raise TrustConfigurationError() from None
-    # urllib installs the standard environment-aware ProxyHandler by default.
-    return urllib_opener(HTTPSHandler(context=context), NoRedirect)
+    return context
 
 
 def api_error_code(error):
