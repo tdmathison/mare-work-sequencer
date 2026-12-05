@@ -10,7 +10,7 @@ from flask import abort, flash, g, redirect, request, url_for
 
 from authorization import has_permission
 from case_tlp import METADATA as TLP_DESIGNATIONS
-from dropzone_client import DropZoneClient, DropZoneError, destination, details_url, identifier, job_metadata
+from dropzone_client import PROBE_ENDPOINT, DropZoneClient, DropZoneError, destination, details_url, identifier, job_metadata
 from indicators import load_table
 from settings_navigation import saved_destination
 from user_features import CredentialError, credential, enabled, master_key, render_account_features, seal
@@ -317,8 +317,8 @@ def register_dropzone(app, db, case, now, audit):
         except ValueError as error:
             upstream_status = error.status if isinstance(error, DropZoneError) else None
             category = error.code if isinstance(error, DropZoneError) else 'invalid_configuration'
-            app.logger.info('DropZone connection test failed user_id=%s upstream_status=%s category=%s',
-                            uid, upstream_status, category)
+            app.logger.info('DropZone connection test failed user_id=%s method=GET endpoint=%s upstream_status=%s category=%s',
+                            uid, PROBE_ENDPOINT, upstream_status, category)
             audit('DropZone connection test failed')
             return {'message': str(error)}, 400, {'Cache-Control': 'no-store'}
         verified = None
@@ -330,8 +330,8 @@ def register_dropzone(app, db, case, now, audit):
                 """, (stamp, g.user['id'], origin, saved['credential_version'])).rowcount:
                     verified = stamp
         audit('DropZone connection test succeeded')
-        app.logger.info('DropZone connection test succeeded user_id=%s upstream_status=%s saved=%s',
-                        uid, upstream_status, bool(verified))
+        app.logger.info('DropZone connection test succeeded user_id=%s method=GET endpoint=%s upstream_status=%s saved=%s',
+                        uid, PROBE_ENDPOINT, upstream_status, bool(verified))
         message = ('Connection successful. DropZone accepted the token for acquisition status access.'
                    if verified else 'Connection successful for entered settings. Saved verification is unchanged.')
         return {'message': message, 'verified': verified}, 200, {

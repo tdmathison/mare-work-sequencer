@@ -233,3 +233,18 @@ cryptographically verify the DropZone server's identity. The destination
 allowlist still applies. Restore verification and restart MWS after a valid
 certificate is installed. The same setting can be supplied through Flask's
 development environment file.
+
+### DropZone connection test
+
+Test Connection performs `GET /api/v1/files/acquisitions/{job_id}` with a
+fresh UUID. A v1 JSON `404 job_not_found` confirms that DropZone authenticated
+the bearer token, checked its `files:acquire` scope and owner permissions, and
+performed the lookup. This probe creates no job and does not check provider
+availability or quota.
+
+An HTTP 400 fails verification. For `Invalid host header`, use the canonical
+DropZone origin, verify that its hostname is in DropZone's
+`DROPZONE_ALLOWED_HOSTS`, and ensure the reverse proxy forwards the intended
+Host header. Keep the origin approved in MWS. MWS's own `/mws` mount prefix
+is independent of the DropZone API path. The MWS log records the probe route
+template, response status, and error category.

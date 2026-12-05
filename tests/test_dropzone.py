@@ -9,6 +9,7 @@ from email.message import Message
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
+from uuid import UUID
 
 import pytest
 
@@ -42,7 +43,7 @@ class Response(io.BytesIO):
 class DropZone:
     def __init__(self):
         self.calls = []
-        self.probe = (404, {'detail': {'code': 'job_not_found'}})
+        self.probe = (404, {'detail': {'code': 'job_not_found', 'message': 'Acquisition job not found.'}})
         self.submit = 'pending'
         self.poll = 'completed'
 
@@ -52,7 +53,7 @@ class DropZone:
         method = request.get_method()
         payload = json.loads(request.data) if request.data else None
         self.calls.append((method, path, request.get_header('Authorization'), payload))
-        if path == dropzone_client.ACQUISITIONS + dropzone_client.PROBE_ID:
+        if path.startswith(dropzone_client.ACQUISITIONS) and not path.endswith('/' + JOB):
             assert method == 'GET' and payload is None
             if isinstance(self.probe, Exception):
                 raise self.probe
@@ -565,7 +566,8 @@ def test_http_development_connection(workflow, monkeypatch, prefix):
 
     monkeypatch.setattr(server, 'open', capture)
     assert post(SETTINGS + '/test', origin=origin).json['verified']
-    assert requested == [origin + dropzone_client.ACQUISITIONS + dropzone_client.PROBE_ID]
+    assert len(requested) == 1 and requested[0].startswith(origin + dropzone_client.ACQUISITIONS)
+    assert UUID(requested[0].rsplit('/', 1)[1]).version == 4
     assert server.calls[-1][2] == 'Bearer ' + TOKEN
     page = client.get('/settings/features', base_url=base).data
     assert b'Enter the HTTP or HTTPS origin' in page
@@ -643,7 +645,8 @@ from unittest.mock import patch
 from urllib.error import HTTPError
 from werkzeug.security import generate_password_hash
 from app import app, db, run
-from dropzone_client import ACQUISITIONS, PROBE_ID
+from dropzone_client import ACQUISITIONS
+from uuid import UUID
 from user_features import credential
 
 origin = 'http://127.0.0.1:8000'
@@ -679,12 +682,13 @@ with app.app_context():
     assert api_token.encode() not in encrypted
 
 def mock_probe(request, **kwargs):
-    assert request.full_url == origin + ACQUISITIONS + PROBE_ID
+    assert request.full_url.startswith(origin + ACQUISITIONS)
+    assert UUID(request.full_url.rsplit('/', 1)[1]).version == 4
     assert request.get_method() == 'GET' and request.data is None
     assert request.get_header('Authorization') == 'Bearer ' + api_token
     headers = Message()
     headers['Content-Type'] = 'application/json'
-    raise HTTPError(request.full_url, 404, 'fixture', headers, BytesIO(b'{"detail":{"code":"job_not_found"}}'))
+    raise HTTPError(request.full_url, 404, 'fixture', headers, BytesIO(b'{"detail":{"code":"job_not_found","message":"Acquisition job not found."}}'))
 
 with patch('dropzone_client.build_opener') as opener:
     opener.return_value.open.side_effect = mock_probe
@@ -854,3 +858,55 @@ def test_dropzone_tls_override_preserves_custom_ca_and_redirect_policy(monkeypat
     monkeypatch.setenv('REQUESTS_CA_BUNDLE', certifi.where())
     vt_context = tls_context(vt_assessment.build_opener())
     assert vt_context.verify_mode == ssl.CERT_REQUIRED and vt_context.check_hostname
+
+
+def test_connection_probe_uses_fresh_uuid_instead_of_nil(workflow, monkeypatch):
+    server, _, _, post, _ = workflow
+    nil = '00000000-0000-0000-0000-000000000000'
+    original = server.open
+    requested = []
+    headers = Message()
+    headers['Content-Type'] = 'text/plain'
+
+    def old_probe_rejected(request, **kwargs):
+        requested.append(request)
+        if request.full_url.endswith('/' + nil):
+            raise HTTPError(request.full_url, 400, 'Bad Request', headers, io.BytesIO(b'Bad Request'))
+        return original(request, **kwargs)
+
+    monkeypatch.setattr(server, 'open', old_probe_rejected)
+    transport = dropzone_client.DropZoneClient(ORIGIN, TOKEN, 4, 6)
+    with pytest.raises(dropzone_client.DropZoneError, match='HTTP 400') as error:
+        transport.request(dropzone_client.ACQUISITIONS + nil, 404, probe=True)
+    assert error.value.status == 400
+    for _ in range(2):
+        assert post(SETTINGS + '/test', origin=ORIGIN, api_token=TOKEN).status_code == 200
+    urls = [request.full_url for request in requested[1:]]
+    assert len(set(urls)) == 2
+    assert all(url.startswith(ORIGIN + dropzone_client.ACQUISITIONS) and
+               UUID(url.rsplit('/', 1)[1]).version == 4 for url in urls)
+    assert all(request.get_method() == 'GET' and request.data is None for request in requested)
+
+
+@pytest.mark.parametrize('status,media,body,category', [
+    (400, 'text/plain', b'Invalid host header', 'probe_invalid_host'),
+    (400, 'application/json', b'{"detail":"secret"}', 'invalid_probe_request'),
+    (422, 'application/json', b'{"detail":"Invalid job ID"}', 'invalid_probe_request'),
+    (302, 'text/html', b'<html>secret</html>', 'probe_redirect'),
+    (404, 'application/json', b'not JSON secret', 'probe_invalid_json'),
+    (404, 'application/json', b'{"detail":{"code":"job_not_found"}}', 'unexpected_response'),
+    (404, 'application/json', b'{"detail":"Not Found"}', 'unsupported_api'),
+])
+def test_probe_errors_log_safe_endpoint_and_status(workflow, status, media, body, category, caplog):
+    server, _, _, post, _ = workflow
+    headers = Message()
+    headers['Content-Type'] = media
+    headers['Location'] = 'https://elsewhere.example.test/secret'
+    server.probe = HTTPError('', status, 'mock', headers, io.BytesIO(body))
+    with caplog.at_level('INFO'):
+        response = post(SETTINGS + '/test', origin=ORIGIN, api_token=TOKEN)
+    assert response.status_code == 400
+    assert f'endpoint={dropzone_client.PROBE_ENDPOINT}' in caplog.text
+    assert f'upstream_status={status}' in caplog.text and category in caplog.text
+    assert b'secret' not in response.data and 'secret' not in caplog.text and TOKEN not in caplog.text
+    assert len(server.calls) == 1
