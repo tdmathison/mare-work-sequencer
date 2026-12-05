@@ -50,6 +50,9 @@
     </label>
     <p id="dz-origin-help">{{ 'Enter the HTTP or HTTPS origin of your DropZone server. HTTP is enabled for development use.' if dz_allow_http else 'Enter the HTTPS origin of your DropZone server.' }}</p>
     <p id="dz-http-warning" class="muted" {% if not dz_draft.origin.lower().startswith('http://') %}hidden{% endif %}>HTTP transmits API credentials without TLS encryption.</p>
+    {% if not dz_verify_tls %}
+    <p class="muted">TLS certificate verification is disabled for DropZone connections by the application administrator.</p>
+    {% endif %}
     <label>DropZone API token
         <input type="password" name="api_token" autocomplete="new-password" maxlength="512" aria-describedby="dz-token-status"
             {% if dz_feature.configured %}placeholder="Enter a new token to replace the saved token"{% endif %}>

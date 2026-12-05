@@ -183,6 +183,10 @@ def register_dropzone(app, db, case, now, audit):
     logger.setLevel('INFO')
     logger.info('DropZone HTTP development support is %s (MWS_DROPZONE_ALLOW_HTTP).',
                 'enabled' if app.config['MWS_DROPZONE_ALLOW_HTTP'] else 'disabled')
+    if app.config['MWS_DROPZONE_VERIFY_TLS']:
+        logger.info('DropZone TLS certificate verification: enabled')
+    else:
+        logger.warning('DropZone TLS certificate verification: disabled by administrator configuration')
     with app.app_context():
         initialize(db())
 
@@ -193,13 +197,17 @@ def register_dropzone(app, db, case, now, audit):
         return policy(allow_http=allow_http())
 
     def client(origin, token):
+        if origin not in destinations():
+            raise ValueError('This DropZone destination is absent from the administrator’s approved list.')
+
         def timeout(name, fallback):
             try:
                 return min(10, max(1, float(os.environ.get(name, fallback))))
             except ValueError:
                 return fallback
         return DropZoneClient(origin, token, timeout('MWS_DROPZONE_CONNECT_TIMEOUT', 4),
-                              timeout('MWS_DROPZONE_READ_TIMEOUT', 6), allow_http=allow_http())
+                              timeout('MWS_DROPZONE_READ_TIMEOUT', 6), allow_http=allow_http(),
+                              verify_tls=app.config['MWS_DROPZONE_VERIFY_TLS'])
 
     def saved_token():
         try:

@@ -79,13 +79,19 @@ class DropZoneError(ValueError):
 
 
 class DropZoneClient:
-    def __init__(self, origin, token, connect_timeout, read_timeout, *, allow_http=False):
+    def __init__(self, origin, token, connect_timeout, read_timeout, *, allow_http=False, verify_tls=True):
         self.origin = destination(origin, allow_http=allow_http)
         self.token = token
         self.connect_timeout = connect_timeout
         self.read_timeout = read_timeout
         try:
-            self.opener = build_opener()
+            if verify_tls:
+                self.opener = build_opener()
+            else:
+                context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+                context.check_hostname = False
+                context.verify_mode = ssl.CERT_NONE
+                self.opener = build_opener(context=context)
         except TrustConfigurationError:
             raise DropZoneError('tls_configuration') from None
 
