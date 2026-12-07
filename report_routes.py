@@ -306,7 +306,7 @@ def register_reporting(app, ROOT, db, run, case, package, ensure_package, mark_p
         template_row = db().execute('SELECT * FROM word_templates WHERE id=? AND user_id=?',
                                     (s['template_id'], uid)).fetchone()
         if not template_row:
-            return {'error': 'Select an available template in Settings.'}, 400
+            return {'error': 'The selected Word template is unavailable. Select an available template in Settings → General.'}, 400
         root = ensure_package(cid)
         previous_path = current_report(c, root)
         output_path = 'reports/'+report_filename(c)
@@ -334,13 +334,23 @@ def register_reporting(app, ROOT, db, run, case, package, ensure_package, mark_p
         snapshot = ROOT/'report-jobs'/jid
         snapshot.mkdir(parents=True, exist_ok=True)
         try:
+            template = snapshot/'template.docx'
+            try:
+                shutil.copy2(ROOT/'users'/str(uid)/'templates' / (s['template_id']+'.docx'), template)
+            except OSError as exc:
+                raise ValueError('The selected Word template file cannot be read. Check the shared MWS data directory '
+                                 'or select an available template in Settings → General.') from exc
+            try:
+                missing = set(TOKENS) - template_sections(template)
+            except Exception as exc:
+                raise ValueError('The selected Word template is invalid. Select a valid DOCX template in Settings → General.') from exc
+            if missing:
+                raise ValueError('The selected Word template is missing report sections: ' +
+                                 ', '.join(TOKENS[key] for key in sorted(missing)) + '.')
             sections = persist_sections(cid, data)
             if not any(v.strip() for v in sections.values()):
                 raise ValueError(
                     'Enter manual report content before generating a report.')
-            template = snapshot/'template.docx'
-            shutil.copy2(ROOT/'users'/str(uid)/'templates' /
-                         (s['template_id']+'.docx'), template)
             expected = hashlib.sha256(
                 target.read_bytes()).hexdigest() if target.exists() else ''
             thread = threading.Thread(target=worker, args=(jid, cid, uid, template, snapshot, sections, mode, expected, report_table(

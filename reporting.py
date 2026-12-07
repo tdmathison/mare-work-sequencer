@@ -424,6 +424,22 @@ def add_markdown(doc, text, assets_root=None):
     return elements
 
 
+def page_break(node):
+    return (next(node.iter(qn('w:pageBreakBefore')), None) is not None
+            or any(br.get(qn('w:type')) == 'page' for br in node.iter(qn('w:br'))))
+
+
+def template_decoration(node):
+    """Recognize Word layout content that is not replaceable section prose."""
+    return page_break(node) or any(next(node.iter(qn(tag)), None) is not None for tag in (
+        'w:drawing', 'w:pict', 'w:object',
+    ))
+
+
+def section_boundary(node):
+    return next(node.iter(qn('w:sectPr')), None) is not None
+
+
 def fill_template(template, destination, sections, case_number, case_name, indicators=None, references=None, assets_root=None, external_system='', external_number='', tlp='TLP:AMBER'):
     doc = Document(template)
     # Supply the prose default only when the template has no explicit Normal font.
@@ -437,7 +453,11 @@ def fill_template(template, destination, sections, case_number, case_name, indic
             if key == 'key_findings' and re.fullmatch(r'\s*\{\{\s*threat_overview\s*\}\}\s*', p.text):
                 anchors[key] = (p, True)
             elif key == 'key_findings' and p.text.strip().lower() == 'threat overview':
-                p.text = 'Key Findings'
+                text = [node for run in p.runs for node in run._r.findall(qn('w:t'))]
+                if text:
+                    text[0].text = 'Key Findings'
+                    for node in text[1:]:
+                        node.text = ''
                 anchors.setdefault(key, (p, False))
             elif re.fullmatch(r'\s*\{\{\s*'+key+r'\s*\}\}\s*', p.text):
                 anchors[key] = (p, True)
@@ -453,13 +473,14 @@ def fill_template(template, destination, sections, case_number, case_name, indic
         if not marker:
             # Clear the old section body, stopping at the next heading, marker, or section boundary.
             nxt = node.getnext()
-            while nxt is not None and nxt.tag != qn('w:sectPr') and nxt not in anchor_nodes:
+            while nxt is not None and not section_boundary(nxt) and nxt not in anchor_nodes:
                 if nxt.tag == qn('w:p'):
                     style = nxt.find('./'+qn('w:pPr')+'/'+qn('w:pStyle'))
                     if style is not None and ('heading' in str(style.get(qn('w:val'))).lower() or style.get(qn('w:val')) == 'Title'):
                         break
                 following = nxt.getnext()
-                nxt.getparent().remove(nxt)
+                if not template_decoration(nxt):
+                    nxt.getparent().remove(nxt)
                 nxt = following
         if key == 'indicators_of_compromise' and indicators is not None and ('sections' in indicators or indicators['rows']):
             blocks = []
@@ -514,9 +535,22 @@ def fill_template(template, destination, sections, case_number, case_name, indic
                     'No reference links have been recorded.')._p)
         cursor = node
         if marker:
-            for block in blocks:
-                node.addprevious(block)
-            node.getparent().remove(node)
+            boundary = section_boundary(node)
+            keep_marker_layout = boundary or template_decoration(node)
+            if keep_marker_layout:
+                tokens = {key: ''}
+                if key == 'key_findings':
+                    tokens['threat_overview'] = ''
+                replace_word_placeholders(node, tokens)
+            if not boundary and page_break(node):
+                for block in blocks:
+                    cursor.addnext(block)
+                    cursor = block
+            else:
+                for block in blocks:
+                    node.addprevious(block)
+            if not keep_marker_layout:
+                node.getparent().remove(node)
         else:
             for block in blocks:
                 cursor.addnext(block)
@@ -552,10 +586,28 @@ def mark_tlp(doc, value):
             key = str(story.part.partname)
             if key in seen: continue
             seen.add(key)
-            paragraph = next((p for p in story.paragraphs if p.text.strip() in METADATA),None)
+            paragraph = None
+            for candidate in story.paragraphs:
+                if candidate.text.strip() not in METADATA:
+                    continue
+                plain_label = (
+                    all(child.tag in (qn('w:pPr'), qn('w:r')) for child in candidate._p)
+                    and all(child.tag in (qn('w:rPr'), qn('w:t')) for run in candidate.runs for child in run._r)
+                )
+                if paragraph is None and plain_label:
+                    paragraph = candidate
+                    paragraph.clear()
+                else:
+                    # Remove the old label without touching drawings, fields, or relationships.
+                    for run in candidate.runs:
+                        for text in run._r.findall(qn('w:t')):
+                            text.text = ''
             if paragraph is None:
-                paragraph = story.paragraphs[0] if len(story.paragraphs)==1 and not story.paragraphs[0].text else story.add_paragraph()
-            paragraph.clear()
+                paragraphs_in_story = story.paragraphs
+                paragraph = (paragraphs_in_story[0] if len(paragraphs_in_story) == 1
+                             and len(paragraphs_in_story[0]._p) == 0 else story.add_paragraph())
+            paragraph.paragraph_format.space_before = Pt(0)
+            paragraph.paragraph_format.space_after = Pt(0)
             paragraph.alignment = WD_ALIGN_PARAGRAPH.RIGHT
             run = paragraph.add_run(value)
             run.font.size = Pt(12)
