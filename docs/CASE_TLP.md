@@ -13,7 +13,7 @@ markers use `templates/components/tlp.html`, `static/tlp.css`, and `static/tlp.j
 | TLP:GREEN | #33FF00 | Within the relevant community; no public publication. |
 | TLP:CLEAR | #FFFFFF | Public sharing allowed, subject to copyright and applicable rules. |
 
-Text badges and generated Word header/footer markings use the official foreground
+Text badges use the official foreground
 on black. Compact swatches add a border, and AMBER+STRICT adds `+`. Each marker has
 the exact accessible label, native title, and keyboard-focus tooltip. Native select
 options retain readable labels; an adjacent swatch shows the selected color without
@@ -70,14 +70,9 @@ warns about TLP differences on matching permanent Case identities before the
 existing replace-instance acknowledgement. Case backups
 and RAW MIPs include the explicit value in Case metadata and package manifests.
 Standard manifests and package README text carry it too. Generated Word reports
-mark default, first-page, and even-page headers/footers in right-aligned 12-point text; generated PDFs inherit the
-Word markings through the existing converter. Existing template header content is
-retained. A designation change detected during generation prevents publishing that
-outdated report.
-
-Existing uploaded/generated report files are preserved, including during backup
-round trips; regenerate older reports to apply a changed Case designation to their
-textual markings. Package metadata always states the current saved designation.
+preserve the uploaded template's markings. PDF conversion uses that Word output.
+MWS leaves existing uploaded and generated report files intact, including during
+backup round trips. Package metadata states the current saved Case designation.
 
 Old archives with no TLP field assume AMBER for new Cases, explicitly stated in
 both import review paths. Missing TLP never silently resets an existing destination.
@@ -92,7 +87,7 @@ in semantic revision checks. All newly exported Case metadata remains explicit.
 
 - Focused Case TLP Python tests cover storage migration, defaults/permissions,
   validation, activity, public filtering, backup recovery, malformed archives,
-  conflict decisions, old-archive replacement, and Word markings.
+  conflict decisions, old-archive replacement, and template-authored Word markings.
 - Existing API, sync, backups, reporting, create-name, and public projection tests.
 - SDK method/transport/model tests, including TLP create/update and omission.
 - `node tests/browser/case-tlp.cjs`, at `/` and with `MWS_BASE_PATH=/mws`, checks

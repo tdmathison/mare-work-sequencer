@@ -171,24 +171,9 @@ def test_complete_backup_preserves_case_tlp_and_system_default(tmp_path):
     con.close()
 
 
-def test_official_colors_shared_markup_and_word_header_footer_markings(tmp_path):
-    from reporting import fill_template, TOKENS
+def test_official_tlp_colors():
     expected=['#FF2B2B','#FFC000','#FFC000','#33FF00','#FFFFFF']
     assert [m['color'] for m in case_tlp.METADATA.values()]==expected
-    template=tmp_path/'template.docx';doc=Document();
-    for key in TOKENS: doc.add_paragraph('{{ '+key+' }}')
-    doc.sections[0].header.paragraphs[0].text='Preserved header';doc.save(template)
-    for value in case_tlp.METADATA:
-        out=tmp_path/'report.docx'
-        fill_template(template,out,{key:'Analysis' for key in TOKENS},'MARE-1','Title',tlp=value)
-        rendered=Document(out)
-        for section in rendered.sections:
-            for story in [section.header,section.footer,section.first_page_header,section.first_page_footer,section.even_page_header,section.even_page_footer]:
-                assert value in [p.text for p in story.paragraphs]
-                run=next(p for p in story.paragraphs if p.text==value).runs[0]
-                assert str(run.font.color.rgb)==case_tlp.METADATA[value]['color'][1:]
-                assert run.font.size.pt==12
-        assert rendered.sections[0].header.paragraphs[0].text=='Preserved header'
 
 
 def test_synced_old_archive_replacement_preserves_destination_tlp():
@@ -258,7 +243,7 @@ def test_public_profile_case_counts_exclude_restricted_designations():
         assert response.json['metrics']['unique_linked_cases']==1
 
 
-def test_report_pipeline_marks_saved_tlp_and_preserves_report_if_tlp_changes_mid_job(monkeypatch,tmp_path):
+def test_report_generation_keeps_template_markings_independent_of_case_tlp(monkeypatch):
     import report_routes
     from reporting import TOKENS
     client,uid,h=session_client()
@@ -266,6 +251,7 @@ def test_report_pipeline_marks_saved_tlp_and_preserves_report_if_tlp_changes_mid
     assert client.post(f'/api/v1/cases/{cid}/stage',headers=h,json={'expected':0}).status_code==200
     document=Document()
     for key in TOKENS: document.add_paragraph('{{ '+key+' }}')
+    document.sections[0].header.paragraphs[0].text='TLP:AMBER'
     template=io.BytesIO();document.save(template)
     assert client.post('/account/templates',data={'csrf':'tlp-token','template':(io.BytesIO(template.getvalue()),'TLP template.docx')}).status_code==302
     class InlineThread:
@@ -276,8 +262,8 @@ def test_report_pipeline_marks_saved_tlp_and_preserves_report_if_tlp_changes_mid
     assert client.post(endpoint,data={'csrf':'tlp-token','executive_summary':'Initial report'}).status_code==202
     status=client.get(f'/cases/{cid}/report-job').json
     assert status['job']['status']=='completed',status
-    report=ROOT/'cases'/str(cid)/'mip'/status['report_path'];original=report.read_bytes()
-    assert 'TLP:RED' in [p.text for p in Document(report).sections[0].header.paragraphs]
+    report=ROOT/'cases'/str(cid)/'mip'/status['report_path']
+    assert [p.text for p in Document(report).sections[0].header.paragraphs] == ['TLP:AMBER']
     render=report_routes.fill_template
     def concurrent_change(*args,**kwargs):
         render(*args,**kwargs)
@@ -285,9 +271,12 @@ def test_report_pipeline_marks_saved_tlp_and_preserves_report_if_tlp_changes_mid
     monkeypatch.setattr(report_routes,'fill_template',concurrent_change)
     assert client.post(endpoint,data={'csrf':'tlp-token','executive_summary':'Changed report','previous':'backup'}).status_code==202
     status=client.get(f'/cases/{cid}/report-job').json
-    assert status['job']['status']=='failed',status
-    assert 'TLP changed' in str(status['job'])
-    assert report.read_bytes()==original
+    assert status['job']['status']=='completed',status
+    rendered = Document(report)
+    assert [p.text for p in rendered.sections[0].header.paragraphs] == ['TLP:AMBER']
+    assert 'Changed report' in [p.text for p in rendered.paragraphs]
+    with app.app_context():
+        assert db().execute('SELECT tlp FROM cases WHERE id=?', (cid,)).fetchone()['tlp'] == 'TLP:GREEN'
 
 
 def test_omitted_tlp_on_metadata_save_does_not_write_a_stale_designation(monkeypatch):

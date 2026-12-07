@@ -431,6 +431,11 @@ def page_break(node):
 
 def template_decoration(node):
     """Recognize Word layout content that is not replaceable section prose."""
+    # Heading-based replacement also leaves authored classification paragraphs in place.
+    for paragraph in node.iter(qn('w:p')):
+        text = ''.join(item.text or '' for item in paragraph.iter(qn('w:t')))
+        if re.search(r'\bTLP\s*:', text, re.IGNORECASE):
+            return True
     return page_break(node) or any(next(node.iter(qn(tag)), None) is not None for tag in (
         'w:drawing', 'w:pict', 'w:object',
     ))
@@ -440,7 +445,7 @@ def section_boundary(node):
     return next(node.iter(qn('w:sectPr')), None) is not None
 
 
-def fill_template(template, destination, sections, case_number, case_name, indicators=None, references=None, assets_root=None, external_system='', external_number='', tlp='TLP:AMBER'):
+def fill_template(template, destination, sections, case_number, case_name, indicators=None, references=None, assets_root=None, external_system='', external_number=''):
     doc = Document(template)
     # Supply the prose default only when the template has no explicit Normal font.
     # Heading styles, direct formatting, and explicitly configured fonts survive.
@@ -561,57 +566,11 @@ def fill_template(template, destination, sections, case_number, case_name, indic
     else:
         match = re.fullmatch(r'MARE-(\d{4}-\d+)', case_number)
         display_case_number = f'MARE #{match.group(1)}' if match else case_number
-    parts = {doc.part.partname: doc.part}
-    for section in doc.sections:
-        for story in (section.header, section.footer, section.first_page_header, section.first_page_footer, section.even_page_header, section.even_page_footer):
-            parts[story.part.partname] = story.part
+    parts = [doc.part, *(rel.target_part for rel in doc.part.rels.values()
+                        if rel.reltype in (RT.HEADER, RT.FOOTER) and not rel.is_external)]
     replacements = {'case_number': display_case_number,
                     'case_name': case_name, 'case_title': case_title}
-    for part in parts.values():
+    for part in parts:
         for paragraph in part.element.iter(qn('w:p')):
             replace_word_placeholders(paragraph, replacements)
-    mark_tlp(doc, tlp)
     doc.save(destination)
-
-
-def mark_tlp(doc, value):
-    """Mark every supported header/footer story without replacing template content."""
-    from case_tlp import validate, METADATA
-    from docx.shared import RGBColor, Pt
-    from docx.enum.text import WD_ALIGN_PARAGRAPH
-    validate(value)
-    seen = set()
-    for section in doc.sections:
-        for story in (section.header,section.footer,section.first_page_header,section.first_page_footer,section.even_page_header,section.even_page_footer):
-            key = str(story.part.partname)
-            if key in seen: continue
-            seen.add(key)
-            paragraph = None
-            for candidate in story.paragraphs:
-                if candidate.text.strip() not in METADATA:
-                    continue
-                plain_label = (
-                    all(child.tag in (qn('w:pPr'), qn('w:r')) for child in candidate._p)
-                    and all(child.tag in (qn('w:rPr'), qn('w:t')) for run in candidate.runs for child in run._r)
-                )
-                if paragraph is None and plain_label:
-                    paragraph = candidate
-                    paragraph.clear()
-                else:
-                    # Remove the old label without touching drawings, fields, or relationships.
-                    for run in candidate.runs:
-                        for text in run._r.findall(qn('w:t')):
-                            text.text = ''
-            if paragraph is None:
-                paragraphs_in_story = story.paragraphs
-                paragraph = (paragraphs_in_story[0] if len(paragraphs_in_story) == 1
-                             and len(paragraphs_in_story[0]._p) == 0 else story.add_paragraph())
-            paragraph.paragraph_format.space_before = Pt(0)
-            paragraph.paragraph_format.space_after = Pt(0)
-            paragraph.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-            run = paragraph.add_run(value)
-            run.font.size = Pt(12)
-            run.bold = True
-            run.font.color.rgb = RGBColor.from_string(METADATA[value]['color'][1:])
-            shade = OxmlElement('w:shd');shade.set(qn('w:fill'),'000000')
-            run._r.get_or_add_rPr().append(shade)

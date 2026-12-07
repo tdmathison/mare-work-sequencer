@@ -3,6 +3,8 @@ import subprocess
 import sys
 import zipfile
 
+import pytest
+
 from docx import Document
 from docx.enum.section import WD_SECTION_START
 from docx.oxml import OxmlElement
@@ -17,7 +19,7 @@ from reporting import TOKENS, fill_template
 from test_indicators import setup
 
 
-def representative_template(path, label='MARE DESIGN'):
+def representative_template(path, label='MARE DESIGN', *, authored_tlp=False):
     doc = Document()
     doc.settings.odd_and_even_pages_header_footer = True
     background = OxmlElement('w:background')
@@ -83,12 +85,15 @@ def representative_template(path, label='MARE DESIGN'):
                     f'{label} - section {number} - {index + 1}')
             if index % 2 == 0:
                 artwork(paragraph, '#8496A8', f'{label} WATERMARK', anchored=True)
-        # A text-only TLP check also used to clear a paragraph containing both the label and art.
-        section.first_page_header.paragraphs[0].add_run('TLP:AMBER')
+        if authored_tlp:
+            section.first_page_header.paragraphs[0].add_run('TLP:AMBER')
+            section.footer.paragraphs[0].add_run('TLP:AMBER')
 
     style_section(doc.sections[0], 1)
     doc.add_heading('Executive Summary', 1)
     doc.add_paragraph('Replaceable sample prose')
+    if authored_tlp:
+        doc.add_paragraph('TLP:AMBER')
     artwork(doc.add_paragraph(), '#A24C2B', f'{label} BODY ART')
     second = doc.add_section(WD_SECTION_START.NEW_PAGE)
     # The new section starts with a copy of the previous page border.
@@ -126,20 +131,23 @@ def assert_template_package(source, report):
             assert expected and expected == [etree.tostring(node) for node in output.iter(qn(tag))]
 
 
-def test_preserves_drawings_sections_and_relationships(tmp_path):
+@pytest.mark.parametrize('authored_tlp', [False, True])
+def test_preserves_drawings_sections_and_relationships(tmp_path, authored_tlp):
     source, report = tmp_path/'source.docx', tmp_path/'report.docx'
-    representative_template(source)
+    representative_template(source, authored_tlp=authored_tlp)
     original = source.read_bytes()
-    fill_template(source, report, generated_sections(), 'MARE-1', 'Fixture', tlp='TLP:RED')
+    fill_template(source, report, generated_sections(), 'MARE-1', 'Fixture')
     assert source.read_bytes() == original
     assert_template_package(source, report)
     document = Document(report)
     assert len(document.sections) == 2
     assert 'Replaceable sample prose' not in [p.text for p in document.paragraphs]
     assert any('Generated executive_summary' in p.text for p in document.paragraphs)
-    header_text = [p.text for p in document.sections[0].first_page_header.paragraphs]
-    assert 'TLP:RED' in header_text
-    assert 'TLP:AMBER' not in header_text
+    with zipfile.ZipFile(source) as template, zipfile.ZipFile(report) as generated:
+        for name in (name for name in template.namelist() if name.startswith(('word/header', 'word/footer'))):
+            assert generated.read(name) == template.read(name)
+        assert (b'TLP:AMBER' in generated.read('word/document.xml')) is authored_tlp
+        assert b'TLP:RED' not in generated.read('word/document.xml')
 
 
 def test_upload_replacement_generation_and_missing_template_errors(tmp_path, monkeypatch):
