@@ -248,3 +248,25 @@ DropZone origin, verify that its hostname is in DropZone's
 Host header. Keep the origin approved in MWS. MWS's own `/mws` mount prefix
 is independent of the DropZone API path. The MWS log records the probe route
 template, response status, and error category.
+
+### Independent DropZone API and Web URLs
+
+In **Settings → Features**, keep the approved internal origin in **DropZone REST API URL**.
+Optionally enter the analyst-facing origin in **DropZone Web URL**. The Web URL
+is used only for browser links to confirmed files. Leaving it empty uses the
+association's API origin. Each analyst's setting applies to files from the
+matching installation. API tokens, connection verification, and existing file
+IDs are preserved when only the Web URL changes.
+
+The MWS startup migration adds the optional Web origin column automatically.
+Keep the existing API origin allowlist, TLS settings, and reverse proxy
+configuration. Test Connection still checks the API origin. Open a confirmed
+DZ link from an analyst workstation to verify the public address and browser
+authentication separately.
+
+Confirmed transient failures can be retried by selecting the indicator and
+confirming a new request. For access or configuration failures, resolve the
+reported cause and verify API access again. An uncertain attempt stays blocked
+against duplicate submission. Use **Refresh DropZone requests** when MWS has a
+validated job ID and the original token is available. DropZone v1 offers no
+lookup for a submission whose job ID was lost.

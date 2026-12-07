@@ -33,3 +33,13 @@
 .integration-icon[data-status="invalid"]::after { content: "!"; position: absolute; right: 1px; top: 1px; }
 .integration-icon[href]:hover { filter: brightness(1.25); text-decoration: none; }
 .integration-icon:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.integration-icon[data-integration="dz"][data-status="failed"] {
+    background: #a63c37; border-color: #a63c37; color: #fff;
+}
+.integration-icon[data-integration="dz"][data-status="uncertain"] {
+    background: #f4c16b; border-color: #f4c16b; color: #312006;
+}
+.integration-icon[data-integration="dz"][data-status="uncertain"]::after {
+    content: "?"; position: absolute; right: 1px; top: 1px;
+}
