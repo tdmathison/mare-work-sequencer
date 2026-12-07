@@ -193,13 +193,18 @@ class DropZoneClient:
         return self.request(ACQUISITIONS + identifier(job_id), 200)
 
 
-def job_metadata(body, origin, algorithm, digest, job_id=None):
+def job_identity(body, origin, algorithm, digest, job_id=None):
     remote_id = identifier(body.get('id'))
     if (job_id is not None and job_id != remote_id or
             body.get('status_url') != origin + ACQUISITIONS + remote_id or
             body.get('provider') != 'virustotal' or body.get('hash_type') != algorithm or
             body.get('requested_hash') != digest):
         raise ValueError('DropZone returned mismatched job metadata.')
+    return remote_id
+
+
+def job_metadata(body, origin, algorithm, digest, job_id=None):
+    remote_id = job_identity(body, origin, algorithm, digest, job_id)
     state = body.get('status')
     if state in ('pending', 'in_progress'):
         return remote_id, 'pending', None, None

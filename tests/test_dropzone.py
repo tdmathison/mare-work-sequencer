@@ -384,7 +384,8 @@ def test_save_and_continue_failure_draft_replacement_and_restart(workflow):
     assert original_stamp
     configure(post, token='')
     assert original_stamp.encode() in client.get('/settings/features').data
-    configure(post, token='dz_replacement_fixture')
+    assert post(SETTINGS, operation='save', enabled='1', origin=ORIGIN,
+                web_origin='https://analysts.example.test:9443', api_token='dz_replacement_fixture').status_code == 303
     assert b'<span id="dz-verified">Never</span>' in client.get('/settings/features').data
     assert post(SETTINGS + '/test', origin=ORIGIN).json['verified']
     assert server.calls[-1][2] == 'Bearer dz_replacement_fixture'
@@ -398,6 +399,7 @@ with app.app_context():
     saved = settings(db(), user)
     assert saved['enabled'] and saved['configured'] and saved['verified']
     assert saved['origin'] == 'https://dropzone.example.test'
+    assert saved['web_origin'] == 'https://analysts.example.test:9443'
     assert credential(db(), user, FEATURE) == 'dz_replacement_fixture'
 """], env={**os.environ, 'MWS_CREDENTIAL_ENCRYPTION_KEY': 'aa' * 32}, check=True)
 
@@ -910,3 +912,166 @@ def test_probe_errors_log_safe_endpoint_and_status(workflow, status, media, body
     assert f'upstream_status={status}' in caplog.text and category in caplog.text
     assert b'secret' not in response.data and 'secret' not in caplog.text and TOKEN not in caplog.text
     assert len(server.calls) == 1
+
+
+@pytest.mark.parametrize('prefix,web_origin', [
+    ('', 'https://198.51.100.20:9443'), ('/mws', 'https://dropzone.analysts.example.test'),
+])
+def test_independent_web_origin_and_existing_association(workflow, monkeypatch, prefix, web_origin):
+    server, _, cid, _, path = workflow
+    origin = 'https://192.0.2.10:8443'
+    monkeypatch.setenv('MWS_DROPZONE_DESTINATIONS', origin)
+    mounted = app.wsgi_app
+    while not isinstance(mounted, MountMiddleware):
+        mounted = mounted.app
+    monkeypatch.setattr(mounted, 'prefix', prefix)
+    monkeypatch.setitem(app.config, 'SESSION_COOKIE_PATH', prefix or '/')
+    client = app.test_client()
+    base = f'http://localhost{prefix}/'
+    with client.session_transaction(base_url=base) as session:
+        session.update(uid=1, version=1, csrf='web-origin')
+
+    def post(route, **fields):
+        return client.post(route, base_url=base, data={'csrf': 'web-origin', **fields})
+
+    def save(web='', token=''):
+        return post(SETTINGS, operation='save', enabled='1', origin=origin, web_origin=web, api_token=token)
+
+    requested = []
+    opener = server.open
+
+    def capture(request, **kwargs):
+        requested.append(request.full_url)
+        return opener(request, **kwargs)
+
+    monkeypatch.setattr(server, 'open', capture)
+    assert save(token=TOKEN).location == prefix + '/settings/features'
+    verified = post(SETTINGS + '/test', origin=origin, web_origin=web_origin).json['verified']
+    assert verified
+    row = client.get(path, base_url=base).json['rows'][0]
+    server.submit = 'completed'
+    assert post(path, confirmed='1', origin=origin, tlp='TLP:AMBER',
+                indicator_id=row['indicator_id'], digest=row['digest']).json['state'] == 'confirmed'
+    details = '/admin/files/' + FILE
+    assert client.get(path, base_url=base).json['rows'][0]['url'] == origin + details
+
+    for invalid in ('https://user:password@example.test', 'https://example.test/d/capability',
+                    'https://example.test/?sig=secret', 'ftp://example.test', 'https://example.test/#token'):
+        assert save(web=invalid).status_code == 400
+    assert save(web=web_origin).status_code == 303
+    assert client.get(path, base_url=base).json['rows'][0]['url'] == web_origin + details
+    page = client.get('/settings/features', base_url=base).data
+    assert web_origin.encode() in page and verified.encode() in page and TOKEN.encode() not in page
+    assert len(requested) == 2 and all(url.startswith(origin + '/api/v1/') for url in requested)
+    assert post(SETTINGS + '/test', origin=web_origin, api_token=TOKEN).status_code == 400
+    assert len(requested) == 2
+
+    with app.app_context():
+        record = db().execute('SELECT origin,file_id,file_url FROM dropzone_requests').fetchone()
+        assert tuple(record) == (origin, FILE, origin + details)
+        uid = run("INSERT INTO users(username,password,role,forced) VALUES('second-viewer','x','User',0)").lastrowid
+    other = app.test_client()
+    with other.session_transaction(base_url=base) as session:
+        session.update(uid=uid, version=1, csrf='other')
+    assert other.get(path, base_url=base).json['rows'][0]['url'] == origin + details
+    other_web = 'https://different-viewer.example.test'
+    assert other.post(SETTINGS, base_url=base, data={
+        'csrf': 'other', 'operation': 'save', 'enabled': '1', 'origin': origin,
+        'web_origin': other_web, 'api_token': 'dz_other_viewer_fixture',
+    }).status_code == 303
+    assert other.get(path, base_url=base).json['rows'][0]['url'] == other_web + details
+    assert client.get(path, base_url=base).json['rows'][0]['url'] == web_origin + details
+    different_instance = 'https://192.0.2.11:8443'
+    monkeypatch.setenv('MWS_DROPZONE_DESTINATIONS', f'{origin},{different_instance}')
+    assert other.post(SETTINGS, base_url=base, data={
+        'csrf': 'other', 'operation': 'save', 'enabled': '1', 'origin': different_instance,
+        'web_origin': other_web, 'api_token': 'dz_second_installation_fixture',
+    }).status_code == 303
+    assert other.get(path, base_url=base).json['rows'][0]['url'] == origin + details
+    run_in_app('UPDATE dropzone_requests SET file_url=?', (origin + '/d/private-capability',))
+    assert client.get(path, base_url=base).json['rows'][0]['url'] is None
+
+
+def test_retry_after_authoritative_failure_preserves_history_and_backup(workflow):
+    server, client, cid, post, path = workflow
+    configure(post)
+    assert submit(client, post, path).json['state'] == 'pending'
+    assert submit(client, post, path).status_code == 409
+    request_id = client.get(path).json['pending'][0]
+    server.poll = 'failed'
+    assert post(path + '/status', request_id=request_id).json['state'] == 'failed'
+    status = client.get(path).json
+    row = status['rows'][0]
+    assert (row['state'], row['error'], row['recovery'], row['blocked'], row['url']) == (
+        'failed', 'quota_exhausted', 'retry', False, None,
+    )
+    assert not status['pending'] and len(server.calls) == 2
+    server.submit = 'completed'
+    assert submit(client, post, path).json['state'] == 'confirmed'
+    assert submit(client, post, path).status_code == 409
+    status = client.get(path).json
+    assert status['rows'][0]['state'] == 'confirmed' and status['rows'][0]['url'].endswith(FILE)
+    assert [record['state'] for record in status['history']] == ['confirmed', 'failed']
+    with app.app_context():
+        assert db().execute("SELECT 1 FROM audit WHERE action LIKE 'DropZone request % failed in case %'").fetchone()
+    archive = post(f'/cases/{cid}/backup')
+    with zipfile.ZipFile(io.BytesIO(archive.data)) as zipped:
+        metadata = json.loads(zipped.read(next(name for name in zipped.namelist() if name.endswith('/case-data.json'))))
+    assert metadata['dropzone_request_history'][0]['error'] == 'quota_exhausted'
+    assert TOKEN not in json.dumps(metadata) and 'private provider body' not in json.dumps(metadata)
+    other_destination()
+    review = post('/import-export/import-raw', backup=(io.BytesIO(archive.data), 'backup.zip'))
+    assert apply_preview(client, review, 'ioc-token').status_code == 302
+    with app.app_context():
+        imported = db().execute('SELECT MAX(id) FROM cases').fetchone()[0]
+    restored = client.get(f'/cases/{imported}/indicators/dropzone').json
+    assert restored['rows'][0]['state'] == 'confirmed'
+    assert {item['state'] for item in restored['history']} == {'confirmed', 'failed'}
+
+
+def test_uncertain_known_job_can_reconcile_without_resubmission(workflow):
+    server, client, _, post, path = workflow
+    configure(post)
+    server.submit = (202, {
+        'id': JOB, 'status_url': ORIGIN + dropzone_client.ACQUISITIONS + JOB,
+        'provider': 'virustotal', 'hash_type': 'md5', 'requested_hash': DIGESTS[0],
+        'status': 'completed', 'file': {'id': FILE, 'md5': 'f' * 32},
+    })
+    assert submit(client, post, path).json['state'] == 'uncertain'
+    status = client.get(path).json
+    assert status['rows'][0]['blocked'] and status['rows'][0]['url'] is None and status['pending']
+    assert submit(client, post, path).status_code == 409
+    assert post(path + '/status', request_id=status['pending'][0]).json['state'] == 'confirmed'
+    assert [call[0] for call in server.calls] == ['POST', 'GET']
+
+
+def test_authorization_failure_requires_recovery_before_retry(workflow):
+    server, client, _, post, path = workflow
+    configure(post)
+    server.submit = (403, {'detail': {'code': 'permission_denied', 'message': 'private body'}})
+    assert submit(client, post, path).json['state'] == 'rejected'
+    assert client.get(path).json['rows'][0]['recovery'] == 'blocked'
+    blocked = submit(client, post, path)
+    assert blocked.status_code == 409 and 'permission denied' in blocked.json['error']
+    assert len(server.calls) == 1
+    configure(post, token='dz_replacement_fixture')
+    assert client.get(path).json['rows'][0]['recovery'] == 'retry'
+    assert submit(client, post, path).json['state'] == 'rejected'
+
+
+def test_web_origin_migration_keeps_existing_config_and_is_repeatable():
+    import sqlite3
+    from dropzone import initialize
+
+    with sqlite3.connect(':memory:') as connection:
+        connection.execute('''
+            CREATE TABLE dropzone_settings (
+                user_id INTEGER PRIMARY KEY, origin TEXT NOT NULL, credential_version TEXT, verified TEXT
+            )
+        ''')
+        connection.execute('INSERT INTO dropzone_settings VALUES(?,?,?,?)', (1, ORIGIN, 'saved-version', STAMP))
+        initialize(connection)
+        initialize(connection)
+        assert connection.execute('SELECT * FROM dropzone_settings').fetchone() == (
+            1, ORIGIN, 'saved-version', STAMP, '',
+        )
