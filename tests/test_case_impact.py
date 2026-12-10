@@ -32,12 +32,13 @@ def test_migration_is_repeatable_and_preserves_existing_cases():
     con = sqlite3.connect(":memory:")
     con.execute("CREATE TABLE cases(id INTEGER PRIMARY KEY,name TEXT)")
     con.execute("INSERT INTO cases VALUES(1,'Existing')")
-    impact.initialize(con)
-    impact.initialize(con)
+    for _ in range(2):
+        impact.initialize(con)
+        impact.initialize_assessment(con)
     row = con.execute(
         "SELECT name," + ",".join(impact.FIELDS) + " FROM cases"
     ).fetchone()
-    assert row == ("Existing", 0, None, "", None)
+    assert row == ("Existing", 0, None, "", 0, None)
 
 
 @pytest.mark.parametrize("stage", [0, 1, 2, 3])
@@ -408,7 +409,7 @@ def test_complete_installation_backup_contains_impact(tmp_path):
         row = con.execute(
             "SELECT " + ",".join(impact.FIELDS) + " FROM cases WHERE id=?", (cid,)
         ).fetchone()
-        assert row == (1, "both", VALUE["impact_summary"].strip(), STAMP)
+        assert row == (1, "both", VALUE["impact_summary"].strip(), 0, STAMP)
 
 
 def test_sdk_case_impact_round_trip():

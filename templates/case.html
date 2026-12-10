@@ -172,7 +172,11 @@
 <section id="panel-indicators" class="case-tab-panel" role="tabpanel" aria-labelledby="tab-indicators" hidden>{% include 'indicators.html' %}</section>
 <section id="panel-references" class="case-tab-panel" role="tabpanel" aria-labelledby="tab-references" hidden>{% include 'references.html' %}</section>
 <section id="panel-report" class="case-tab-panel" role="tabpanel" aria-labelledby="tab-report" hidden>{% include 'report_workspace.html' %}</section>
-<section id="panel-review" class="case-tab-panel" role="tabpanel" aria-labelledby="tab-review" hidden><div class="columns">
+<section id="panel-review" class="case-tab-panel" role="tabpanel" aria-labelledby="tab-review" hidden>
+    <section class="panel" id="completion-summary" {% if not completion_preview %}hidden{% endif %}>
+        {% if completion_preview %}{% include 'completion_summary.html' %}{% endif %}
+    </section>
+    <div class="columns">
     <section class="panel">{% set checklist_id='completion-review' %}{% include 'completion_checklist.html' %}
         <div class="review-export-actions">
             <form method="post" action="{{request.script_root}}/cases/{{c.id}}/archive">

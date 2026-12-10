@@ -7,25 +7,36 @@ TYPES = {
     "discovery": "Confirmed Discovery",
     "both": "Detection and Discovery",
 }
-FIELDS = ("impact_confirmed", "impact_type", "impact_summary", "impact_confirmed_at")
-DEFAULTS = dict(zip(FIELDS, (0, None, "", None)))
+FIELDS = ("impact_confirmed", "impact_type", "impact_summary", "impact_no_known", "impact_confirmed_at")
+DEFAULTS = dict(zip(FIELDS, (0, None, "", 0, None)))
 MAX_SUMMARY = 4000
 
 
 def initialize(connection):
     columns = {row[1] for row in connection.execute("PRAGMA table_info(cases)")}
-    for name, definition in zip(
-        FIELDS,
-        ("INTEGER NOT NULL DEFAULT 0", "TEXT", "TEXT NOT NULL DEFAULT ''", "TEXT"),
+    for name, definition in (
+        ("impact_confirmed", "INTEGER NOT NULL DEFAULT 0"),
+        ("impact_type", "TEXT"),
+        ("impact_summary", "TEXT NOT NULL DEFAULT ''"),
+        ("impact_confirmed_at", "TEXT"),
     ):
         if name not in columns:
             connection.execute(f"ALTER TABLE cases ADD COLUMN {name} {definition}")
 
 
+def initialize_assessment(connection):
+    columns = {row[1] for row in connection.execute("PRAGMA table_info(cases)")}
+    if "impact_no_known" not in columns:
+        connection.execute("ALTER TABLE cases ADD COLUMN impact_no_known INTEGER NOT NULL DEFAULT 0")
+
+
 def track_sync(connection):
     """Install after CaseSync creates its dirty-record table."""
     connection.executescript(
-        """CREATE TRIGGER IF NOT EXISTS sync_dirty_case_impact_update
+        """CREATE TRIGGER IF NOT EXISTS sync_dirty_case_impact_assessment
+        AFTER UPDATE OF impact_no_known ON cases
+        BEGIN INSERT OR IGNORE INTO sync_dirty VALUES(NEW.id); END;
+        CREATE TRIGGER IF NOT EXISTS sync_dirty_case_impact_update
         AFTER UPDATE OF impact_confirmed,impact_type,impact_summary,impact_confirmed_at ON cases
         BEGIN INSERT OR IGNORE INTO sync_dirty VALUES(NEW.id); END;"""
     )
@@ -41,6 +52,10 @@ def validate(value):
         "impact_confirmed"
     ] not in (0, 1):
         raise ValueError("Enterprise Impact Confirmed must be a boolean.")
+    if type(value["impact_no_known"]) not in (bool, int) or value["impact_no_known"] not in (0, 1):
+        raise ValueError("No known impact must be a boolean.")
+    if value["impact_no_known"] and value["impact_confirmed"]:
+        raise ValueError("Select either confirmed impact or no known impact.")
     if value["impact_type"] not in (None, "", *TYPES):
         raise ValueError("Select a supported impact outcome type.")
     summary = value["impact_summary"]
@@ -63,6 +78,7 @@ def validate(value):
         **value,
         "impact_confirmed": int(value["impact_confirmed"]),
         "impact_type": value["impact_type"] or None,
+        "impact_no_known": int(value["impact_no_known"]),
         "impact_summary": summary,
     }
 
@@ -79,6 +95,12 @@ def patch(current, incoming, now):
         and type(incoming["impact_confirmed"]) is not bool
     ):
         raise ValueError("Enterprise Impact Confirmed must be a boolean.")
+    if "impact_no_known" in incoming and type(incoming["impact_no_known"]) is not bool:
+        raise ValueError("No known impact must be a boolean.")
+    if incoming.get("impact_no_known") and "impact_confirmed" not in incoming:
+        value["impact_confirmed"] = 0
+    if incoming.get("impact_confirmed") and "impact_no_known" not in incoming:
+        value["impact_no_known"] = 0
     if (
         value["impact_confirmed"]
         and not before["impact_confirmed"]
@@ -94,7 +116,11 @@ def archived(record):
 
 def snapshot_fields(record):
     value = archived(record)
-    return value if value != DEFAULTS else {}
+    if value == DEFAULTS:
+        return {}
+    if not value["impact_no_known"]:
+        value.pop("impact_no_known")
+    return value
 
 
 def write(connection, cid, value):

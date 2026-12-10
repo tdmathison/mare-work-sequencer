@@ -349,6 +349,8 @@ Edit the four narrative sections and generate a Word report locally from a selec
 
 ### Review & Export
 
+For completed Cases, use **Completion summary** to copy saved Case details and delivery destinations for the PDF report and Standard MIP package. Administrators set both destinations in **Settings → General**. Use a direct HTTP or HTTPS base URL, a UNC share such as `\\server\share`, or a filesystem path. Web destinations open as links. UNC and filesystem destinations are included as plain text for copying. Place the exported files at the generated destinations before sharing. Complete application backups retain both settings.
+
 Review the file preview and checklist. Empty sections, advisory open tasks, and deferred stages are listed. They can be resolved or explicitly acknowledged for export; acknowledgments are included in the manifest and README. The untouched report template or an empty report cannot be exported. The site checks presence and template state, not analytical quality. Samples are excluded by default. Explicitly check the red danger option to include password-protected sample archives; exports containing samples end in `-MAL`.
 
 Export generates `YYYYMMDD-MIP-Case_Name.zip`, containing the seven folders, README.md, manifest.json, selected notes, and file hashes. Empty folders are preserved. Untouched executive-summary and MITRE table templates are omitted from export; the archive preview reflects this. Sample archives are excluded by default; checking the red warning adds them and appends `-MAL` to the archive filename. Export does not automatically complete the case. Completing Packaging & Delivery requires the readiness checklist to be resolved.

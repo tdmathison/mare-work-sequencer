@@ -1,3 +1,4 @@
+import completion_summary
 import case_tlp
 import case_impact
 from base_path import app_url
@@ -102,6 +103,7 @@ def validate_metadata(meta, *, allow_legacy_tags=False):
     from content_metrics import validate_events
     validate_events(meta.get('content_metrics'))
     c = meta['case']
+    completion_summary.export_metadata(c.get("delivery_exports", {}))
     case_impact.archived(c)
     case_tlp.archived(c)
     text(c['name'], 200)
@@ -214,6 +216,8 @@ def register_backups(app, ROOT, db, case, package, ensure_package, build_archive
         if history:
             data['dropzone_request_history'] = history
         data['case'].update(case_impact.fields(c))
+        if exports := completion_summary.recorded(c):
+            data['case']['delivery_exports'] = exports
         owner = db().execute('SELECT username,user_uuid FROM users WHERE id=?',
                              (c['owner'],)).fetchone()
         data['case']['assigned_user'] = dict(owner) if owner else None
@@ -770,6 +774,8 @@ def register_backups(app, ROOT, db, case, package, ensure_package, build_archive
 
     def restore_records(connection, cid, validated):
         c, sections, refs, rows, images, sequence, tags, reports, associations, unresolved, dz_history = validated
+        connection.execute("UPDATE cases SET delivery_exports=? WHERE id=?",
+                           (json.dumps(c.get("delivery_exports", {})), cid))
         restore_reports(connection, cid, reports)
         detach_changed(connection, cid, sections, g.user['username'], now())
         restore_associations(connection, cid, associations, sections)

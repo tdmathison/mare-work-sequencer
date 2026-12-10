@@ -1,6 +1,7 @@
 import case_tlp
 """Case snapshot identities and validated revision DAGs; no automatic merging."""
 import case_impact
+import completion_summary
 
 import contextlib
 import copy
@@ -147,6 +148,8 @@ def logical_snapshot(validated, folder):
 
     result["case"].update(case_impact.snapshot_fields(c))
     result["case"].update(case_tlp.snapshot_fields(c))
+    if c.get("delivery_exports"):
+        result["case"]["delivery_exports"] = c["delivery_exports"]
     return result
 
 
@@ -400,6 +403,7 @@ class CaseSync:
         CREATE TRIGGER IF NOT EXISTS sync_dirty_tag_name AFTER UPDATE OF name ON tags BEGIN INSERT OR IGNORE INTO sync_dirty SELECT case_id FROM case_tags WHERE tag_id=NEW.id; END;
         """
         )
+        completion_summary.track_sync(con)
         case_impact.track_sync(con)
         case_tlp.track_sync(con)
         self.installation()

@@ -1,3 +1,4 @@
+import completion_summary
 from base_path import app_url
 from settings_navigation import saved_destination
 import os
@@ -11,7 +12,7 @@ from pathlib import Path
 from flask import request, g, redirect, flash, abort, send_file, has_request_context
 from indicators import load_table, report_table
 from references import load_references
-from reporting import SECTIONS, TOKENS, OUTPUT, report_filename, current_report, template_sections, fill_template, is_backup, validate_docx, md_table, convert_docx_to_pdf
+from reporting import SECTIONS, TOKENS, OUTPUT, report_filename, current_report, template_sections, fill_template, is_backup, validate_docx, md_table, convert_docx_to_pdf, pdf_report_path
 
 
 def register_reporting(app, ROOT, db, run, case, package, ensure_package, mark_pending, audit, now):
@@ -57,7 +58,7 @@ def register_reporting(app, ROOT, db, run, case, package, ensure_package, mark_p
     def report_outputs(cid):
         root = package(cid)
         word = Path(current_report(case(cid), root))
-        return [{'path': path.as_posix(), 'size': (root/path).stat().st_size} for path in (word, word.with_suffix('.pdf')) if (root/path).is_file()]
+        return [{'path': path.as_posix(), 'size': (root/path).stat().st_size} for path in (word, pdf_report_path(word)) if (root/path).is_file()]
 
     def mitre_mappings(cid):
         root = package(cid)/'mappings'
@@ -189,7 +190,24 @@ def register_reporting(app, ROOT, db, run, case, package, ensure_package, mark_p
         path = current_report(c, root)
         return {'job': job_data(cid), 'report_exists': (root/path).exists(), 'report_path': path, 'report_files': report_outputs(cid)}
 
-    def worker(jid, cid, uid, template, snapshot, sections, mode, expected_digest, indicator_snapshot, reference_snapshot, previous_path, output_path, generate_pdf):
+    def pdf_inputs(cid, c):
+        try:
+            return completion_summary.input_fingerprint(
+                app.extensions['case_sync'].snapshot(cid), c, package(cid), 'pdf')
+        except (ValueError, OSError):
+            app.logger.exception('Could not track PDF generation inputs for Case %s', cid)
+            return None
+
+    def record_pdf_export(cid, path, generated, inputs):
+        from case_sync import digest
+        try:
+            completion_summary.save_export(db(), case(cid), 'pdf', {
+                'filename': path.name, 'inputs': inputs, 'digest': digest(path),
+            } if generated and inputs else None)
+        except (ValueError, OSError):
+            app.logger.exception('Could not track PDF export for Case %s', cid)
+
+    def worker(jid, cid, uid, template, snapshot, sections, mode, expected_digest, indicator_snapshot, reference_snapshot, previous_path, output_path, generate_pdf, export_inputs):
         import hashlib
 
         def progress(message, status='running'):
@@ -234,6 +252,8 @@ def register_reporting(app, ROOT, db, run, case, package, ensure_package, mark_p
                     progress('Rendering the report as PDF.')
                     convert_docx_to_pdf(temp, pdf_temp)
                 app.extensions['case_sync'].acquire()
+                if case(cid)['stage'] not in (1, 2):
+                    raise ValueError('This case is locked. Reopen it before generating a report.')
                 (package(cid)/'reports/indicators-of-compromise.md').unlink(missing_ok=True)
                 target = package(cid)/previous_path
                 digest = hashlib.sha256(
@@ -255,13 +275,14 @@ def register_reporting(app, ROOT, db, run, case, package, ensure_package, mark_p
                         'The new report filename already exists. Rename that asset before generating.')
                 os.replace(temp, destination)
                 if generate_pdf:
-                    os.replace(pdf_temp, destination.with_suffix('.pdf'))
+                    os.replace(pdf_temp, pdf_report_path(destination))
                 else:
-                    destination.with_suffix('.pdf').unlink(missing_ok=True)
+                    pdf_report_path(destination).unlink(missing_ok=True)
                 if target != destination:
                     target.unlink(missing_ok=True)
-                    target.with_suffix('.pdf').unlink(missing_ok=True)
-                run('UPDATE cases SET report_path=? WHERE id=?', (output_path, cid))
+                    pdf_report_path(target).unlink(missing_ok=True)
+                db().execute('UPDATE cases SET report_path=? WHERE id=?', (output_path, cid))
+                record_pdf_export(cid, pdf_report_path(destination), generate_pdf, export_inputs)
                 if previous_path != output_path:
                     run('DELETE FROM artifacts WHERE case_id=? AND path=?',
                         (cid, previous_path))
@@ -330,8 +351,8 @@ def register_reporting(app, ROOT, db, run, case, package, ensure_package, mark_p
             connection.rollback()
             raise
         snapshot = ROOT/'report-jobs'/jid
-        snapshot.mkdir(parents=True, exist_ok=True)
         try:
+            snapshot.mkdir(parents=True, exist_ok=True)
             template = snapshot/'template.docx'
             try:
                 shutil.copy2(ROOT/'users'/str(uid)/'templates' / (s['template_id']+'.docx'), template)
@@ -351,8 +372,9 @@ def register_reporting(app, ROOT, db, run, case, package, ensure_package, mark_p
                     'Enter manual report content before generating a report.')
             expected = hashlib.sha256(
                 target.read_bytes()).hexdigest() if target.exists() else ''
+            export_inputs = pdf_inputs(cid, c) if generate_pdf else None
             thread = threading.Thread(target=worker, args=(jid, cid, uid, template, snapshot, sections, mode, expected, report_table(
-                load_table(db, cid)), load_references(db, cid), previous_path, output_path, generate_pdf), daemon=True)
+                load_table(db, cid)), load_references(db, cid), previous_path, output_path, generate_pdf, export_inputs), daemon=True)
             thread.start()
             audit(f'Started report generation for case {cid}')
             return {'job_id': jid}, 202
@@ -360,7 +382,10 @@ def register_reporting(app, ROOT, db, run, case, package, ensure_package, mark_p
             run("UPDATE report_jobs SET status='failed',progress=? WHERE id=?", (json.dumps(
                 ['Could not start report generation. '+(str(exc) if isinstance(exc, ValueError) else 'Check saved settings and template.')]), jid))
             shutil.rmtree(snapshot, ignore_errors=True)
-            return {'error': str(exc) if isinstance(exc, ValueError) else 'Could not start report generation.'}, 400
+            if isinstance(exc, ValueError):
+                return {'error': str(exc)}, 400
+            app.logger.exception('Could not start report generation for Case %s', cid)
+            return {'error': 'Could not start report generation. Check the saved Word template and report sections, then retry.'}, 500
 
     @app.post('/cases/<int:cid>/final-report')
     def upload_final_report(cid):
@@ -374,7 +399,7 @@ def register_reporting(app, ROOT, db, run, case, package, ensure_package, mark_p
         fd, name = tempfile.mkstemp(suffix='.docx', dir=directory)
         os.close(fd)
         temp = Path(name)
-        pdf_temp = temp.with_suffix('.pdf')
+        pdf_temp = pdf_report_path(temp)
         saved = False
         try:
             f.save(temp)
@@ -382,6 +407,7 @@ def register_reporting(app, ROOT, db, run, case, package, ensure_package, mark_p
                 raise ValueError('Final report limit is 20 MiB.')
             validate_docx(temp)
             generate_pdf = request.form.get('generate_pdf', '1') != '0'
+            export_inputs = pdf_inputs(cid, case(cid)) if generate_pdf else None
             if generate_pdf:
                 convert_docx_to_pdf(temp, pdf_temp)
             expired()
@@ -403,11 +429,12 @@ def register_reporting(app, ROOT, db, run, case, package, ensure_package, mark_p
                              '_')+'-'+secrets.token_hex(4)+'-'+target.name))
             os.replace(temp, target)
             if generate_pdf:
-                os.replace(pdf_temp, target.with_suffix('.pdf'))
+                os.replace(pdf_temp, pdf_report_path(target))
             else:
-                target.with_suffix('.pdf').unlink(missing_ok=True)
+                pdf_report_path(target).unlink(missing_ok=True)
             connection.execute(
                 'UPDATE cases SET report_path=? WHERE id=?', (path, cid))
+            record_pdf_export(cid, pdf_report_path(target), generate_pdf, export_inputs)
             connection.commit()
             mark_pending(cid, path)
             audit(f'Uploaded edited Word report for case {cid}')

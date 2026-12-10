@@ -31,6 +31,16 @@
     }
     replaceSaved(page, '#case-state-notices');
     replaceSaved(page, '#case-heading');
+    const summary = document.getElementById('completion-summary');
+    const nextSummary = page.getElementById('completion-summary');
+    if (summary && nextSummary) {
+      summary.hidden = nextSummary.hidden;
+      // Compare saved markup while excluding transient clipboard feedback.
+      const current = summary.cloneNode(true);
+      const copyStatus = current.querySelector('[data-completion-copy-status]');
+      if (copyStatus) copyStatus.textContent = '';
+      if (current.innerHTML !== nextSummary.innerHTML) summary.innerHTML = nextSummary.innerHTML;
+    }
     for (const id of ['completion-review', 'completion-workbench']) replaceSaved(page, '#'+id);
     for (const kind of ['standard', 'raw']) replaceSaved(page, `[data-archive-pane="${kind}"]`);
     for (const selector of ['.stage-panel > .eyebrow', '.stage-panel > h2', '.stage-panel > p', '.stage-strip']) replaceSaved(page, selector);
@@ -146,5 +156,35 @@
   // Preserve the existing integration point used by report/indicator saves.
   window.MarePackage = {refresh: caseId => String(caseId) === cid ? invalidate('package') : Promise.resolve()};
   window.addEventListener('mare:case-route', () => revalidate());
+  const summary = document.getElementById('completion-summary');
+  if (summary) {
+    let copyTimer;
+    summary.addEventListener('click', async event => {
+      const button = event.target.closest('[data-completion-copy]');
+      if (!button || button.disabled) return;
+      const preview = summary.querySelector('textarea');
+      const feedback = summary.querySelector('[data-completion-copy-status]');
+      if (!preview || !feedback) return;
+      try {
+        await navigator.clipboard.writeText(preview.value);
+        feedback.textContent = 'Summary copied.';
+      } catch {
+        preview.focus();
+        preview.select();
+        feedback.textContent = 'Summary selected. Use your copy shortcut.';
+      }
+      clearTimeout(copyTimer);
+      copyTimer = setTimeout(() => { feedback.textContent = ''; }, 3000);
+    });
+    const refreshReview = () => {
+      if (active() === 'review' && !document.hidden && !status.hasAttribute('aria-busy')) revalidate();
+    };
+    document.querySelector('#panel-review form[action$="/archive"]')?.addEventListener('submit', event => {
+      if (event.submitter?.value === 'standard') setTimeout(refreshReview, 1000);
+    });
+    window.addEventListener('focus', refreshReview);
+    document.addEventListener('visibilitychange', refreshReview);
+    setInterval(refreshReview, 30000);
+  }
   window.addEventListener('pageshow', event => { if (event.persisted) revalidate(); });
 })();

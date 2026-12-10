@@ -131,7 +131,14 @@ def validate_database(path, modern):
             )
         if 'tlp' in {r[1] for r in connection.execute('PRAGMA table_info(cases)')}:
             for row in connection.execute('SELECT DISTINCT tlp FROM cases'): case_tlp.validate(row[0])
-        if 'site_settings' in tables: case_tlp.default(connection)
+        import completion_summary
+        if 'delivery_exports' in {r[1] for r in connection.execute('PRAGMA table_info(cases)')}:
+            for row in connection.execute('SELECT DISTINCT delivery_exports FROM cases'):
+                completion_summary.recorded(row)
+        if 'site_settings' in tables:
+            case_tlp.default(connection)
+            for folder in completion_summary.folders(connection).values():
+                completion_summary.normalize_destination(folder)
         has_families = "malware_families" in tables
         if modern or has_families:
             if not set(FAMILY_COLUMNS) <= tables:
@@ -418,6 +425,14 @@ def restore_installation(archive_path, destination, *, help_content=None):
         with closing(sqlite3.connect(stage/'workflow.sqlite3')) as upgraded:
             tlp_missing = 'tlp' not in {r[1] for r in upgraded.execute('PRAGMA table_info(cases)')}
             case_tlp.initialize(upgraded)
+            import case_impact
+            import completion_summary
+            case_impact.initialize(upgraded)
+            case_impact.initialize_assessment(upgraded)
+            completion_summary.initialize(upgraded)
+            if upgraded.execute("SELECT 1 FROM sqlite_master WHERE name='sync_dirty'").fetchone():
+                case_impact.track_sync(upgraded)
+                completion_summary.track_sync(upgraded)
             upgraded.commit()
         if has_families:
             # Additive upgrade only after the original snapshot's hashes/counts

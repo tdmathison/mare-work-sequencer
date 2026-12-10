@@ -48,6 +48,13 @@ def slugify(value):
     return re.sub(r'[^A-Za-z0-9._-]+', '-', value).strip('-_') or 'mip'
 
 
+def mip_archive_name(c, archive_type, include_samples):
+    title = re.sub(r'^\d{8}:\s*', '', c['name'])
+    return (title_date(c['name']) + '-MIP-' + slugify(title)
+            + ('-RAW' if archive_type == 'raw' else '')
+            + ('-MAL' if include_samples else ''))
+
+
 def create_mip(root: Path, name: str, package_type='SAFE', force=False):
     p = root/slugify(name)
     p.mkdir(parents=True, exist_ok=True)

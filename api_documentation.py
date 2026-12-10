@@ -41,6 +41,7 @@ SECTIONS_SCHEMA = obj({key: MARKDOWN for key in TOKENS}, additionalProperties=Fa
 MAPPINGS = obj({'attack': MARKDOWN, 'mbc': MARKDOWN}, additionalProperties=False)
 ROWS = array(array(CELL), maxItems=10000)
 IMPACT_FIELDS = {
+    'impact_no_known': {'type':'boolean', 'description':'Explicit assessment of no known enterprise impact. Defaults to false. Mutually exclusive with confirmed impact.'},
     'impact_confirmed': {'type':'boolean', 'description':'Confirmed enterprise outcome, independent of workflow stage. Defaults to false. Enabling requires a supported type and nonempty summary.'},
     'impact_type': {'type':'string','nullable':True,'enum':['detection','discovery','both',None], 'description':'Stable outcome value; both contributes to detection and discovery counters but counts once as an impactful case.'},
     'impact_summary': {'type':'string','maxLength':4000, 'description':'Plain text; trimmed on save. Required and nonempty for confirmed impact. Disabling without sending details preserves them.'}

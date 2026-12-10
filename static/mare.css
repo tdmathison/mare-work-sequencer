@@ -1091,3 +1091,8 @@ input.indicator-type-input::-webkit-calendar-picker-indicator { opacity:0; }
 .dropzone-selection .indicator-table th:nth-child(4) { width: 24%; }
 .dropzone-selection .indicator-table th:nth-child(5),
 .dropzone-selection .indicator-table th:nth-child(6) { width: 14%; }
+
+.completion-copy-status {
+  min-height: 1.5em;
+  margin-bottom: 0;
+}

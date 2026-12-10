@@ -6,6 +6,7 @@
     generate = document.getElementById("generate-manual-report"),
     save = document.getElementById("save-sections"),
     saveStatus = document.getElementById("report-save-status"),
+    generationStatus = document.getElementById("report-generation-status"),
     jobStatus = document.getElementById("report-job-status"),
     messages = document.getElementById("report-messages"),
     progress = document.getElementById("report-progress"),
@@ -21,6 +22,8 @@
   generate.disabled = true;
   let state = {},
     pollTimer,
+    jobVersion = 0,
+    submitting = false,
     dirty = false,
     loading = true,
     saving = false,
@@ -35,7 +38,12 @@
   });
 
   async function jsonRequest(url, options) {
-    const response = await fetch(url, options);
+    let response;
+    try {
+      response = await fetch(url, options);
+    } catch {
+      throw Error("Could not reach MWS. Check your connection and retry.");
+    }
     let result;
     try {
       result = await response.json();
@@ -43,8 +51,14 @@
       throw Error("Request failed. Check your login session and retry.");
     }
     if (!response.ok) throw Error(result.error || "Request failed.");
-    if (options?.method === "POST" && !url.endsWith("/markdown-preview")) { loadSequence++; window.MareCaseData?.invalidate("report"); }
+    if (options?.method === "POST" && !url.endsWith("/markdown-preview") && !url.endsWith("/generate-report")) { loadSequence++; window.MareCaseData?.invalidate("report"); }
     return result;
+  }
+  function requestJob() {
+    return jsonRequest(window.MWS.path(`/cases/${cid}/report-job`), {
+      cache: "no-store",
+      signal: AbortSignal.timeout(15000),
+    });
   }
   function ensurePdfOption(available) {
     if (generatePdf) return;
@@ -65,15 +79,20 @@
     );
     generate.after(label);
   }
+  const jobBusy = job => ["queued", "running"].includes(job?.status);
+  function updateGenerateButton() {
+    generate.disabled = !configured || loading || saving || submitting || jobBusy(state.job);
+  }
   function showJob(job) {
+    clearTimeout(pollTimer);
     jobStatus.textContent = job ? job.status : "Ready";
-    const busy = job && ["queued", "running"].includes(job.status);
+    const busy = jobBusy(job);
     progress.hidden = !job;
     if (job && job.status === "completed") {
       progress.max = 1;
       progress.value = 1;
     } else progress.removeAttribute("value");
-    generate.disabled = !configured || loading || saving || busy;
+    updateGenerateButton();
     messages.replaceChildren();
     for (const text of job ? job.messages : ["No generation request yet."]) {
       const item = document.createElement("p");
@@ -81,7 +100,6 @@
       messages.append(item);
     }
     if (busy) {
-      clearTimeout(pollTimer);
       pollTimer = setTimeout(poll, 2000);
     }
   }
@@ -97,13 +115,18 @@
   }
   let loadSequence = 0, reportConflict = false, mappingConflict = false;
   async function load() {
-    const current = ++loadSequence;
+    const current = ++loadSequence, currentJobVersion = jobVersion;
     const result = await jsonRequest(window.MWS.path(`/cases/${cid}/report-data`), {cache: "no-store"});
     if (current !== loadSequence || saving || mitreMappingsSaving) return;
     reportConflict ||= dirty && JSON.stringify(state.sections) !== JSON.stringify(result.sections);
     mappingConflict ||= mitreMappingsDirty && JSON.stringify(state.mitre_mappings) !== JSON.stringify(result.mitre_mappings);
     if (reportConflict || mappingConflict)
       saveStatus.textContent = "Saved report content changed in another client. Your unsaved changes are retained; autosave is paused. Review before replacing the saved version.";
+    if (submitting || currentJobVersion !== jobVersion) {
+      result.job = state.job;
+      result.report_exists = state.report_exists ?? result.report_exists;
+      result.report_path = state.report_path || result.report_path;
+    }
     state = result;
     ensurePdfOption(state.pdf_converter_available);
     if (!dirty)
@@ -123,25 +146,32 @@
     showJob(state.job);
   }
   async function poll() {
+    clearTimeout(pollTimer);
+    const current = ++jobVersion;
+    let result;
     try {
-      const current = loadSequence;
-      const result = await jsonRequest(window.MWS.path(`/cases/${cid}/report-job`));
-      if (current !== loadSequence) return;
-      state.job = result.job;
-      state.report_exists = result.report_exists;
-      reportLink(result);
-      open.hidden = !result.report_exists;
-      showJob(result.job);
-      if (result.job && ["completed", "failed"].includes(result.job.status)) {
-        await load();
-        if (result.job.status === "completed")
-          await window.MarePackage?.refresh(cid);
-      }
-    } catch (e) {
+      result = await requestJob();
+    } catch (error) {
+      if (current !== jobVersion) return;
+      ++jobVersion;
+      state.job = null;
+      showJob(null);
       jobStatus.textContent = "Status unavailable";
-      saveStatus.textContent = e.message;
+      generationStatus.textContent = `${error.message} Checking report status again shortly.`;
       pollTimer = setTimeout(poll, 5000);
+      return;
     }
+    if (current !== jobVersion) return;
+    ++jobVersion;
+    state.job = result.job;
+    state.report_exists = result.report_exists;
+    state.report_path = result.report_path;
+    open.hidden = !result.report_exists;
+    showJob(result.job);
+    const lastMessage = result.job?.messages.at(-1);
+    generationStatus.textContent = lastMessage || "No report generation is running.";
+    reportLink(result);
+    if (result.job?.status === "completed") await window.MareCaseData?.invalidate("report");
   }
   function reportValues() {
     return JSON.stringify(
@@ -447,32 +477,49 @@
     });
   }
   generate.addEventListener("click", async () => {
-    generate.disabled = true;
+    if (submitting || form.querySelector("fieldset").disabled) return;
+    submitting = true;
+    ++jobVersion;
+    clearTimeout(pollTimer);
+    updateGenerateButton();
+    generationStatus.textContent = "Checking report status…";
     try {
       let mode = "";
-      const status = await jsonRequest(window.MWS.path(`/cases/${cid}/report-job`));
+      const status = await requestJob();
+      if (jobBusy(status.job)) {
+        state.job = status.job;
+        showJob(status.job);
+        generationStatus.textContent = "Report generation is already in progress.";
+        return;
+      }
       if (status.report_exists) {
         mode = await replacementChoice();
-        if (!mode) return;
+        if (!mode) {
+          generationStatus.textContent = "Report generation canceled.";
+          return;
+        }
       }
       const data = new FormData(form);
       data.set("previous", mode || "");
       data.set("generation_mode", "manual");
-      data.set("generate_pdf", generatePdf.checked ? "1" : "0");
-      await jsonRequest(window.MWS.path(`/cases/${cid}/generate-report`), {
+      data.set("generate_pdf", generatePdf?.checked ? "1" : "0");
+      generationStatus.textContent = "Starting report generation…";
+      const result = await jsonRequest(window.MWS.path(`/cases/${cid}/generate-report`), {
         method: "POST",
         body: data,
       });
+      state.job = {id: result.job_id, status: "queued", messages: ["Queued report generation."]};
+      showJob(state.job);
+      generationStatus.textContent = "Queued report generation.";
       dirty = false;
       autosaveTimer.reset();
       saveStatus.textContent = "Report sections saved for generation";
       await poll();
-    } catch (e) {
-      saveStatus.textContent = e.message;
+    } catch (error) {
+      generationStatus.textContent = error.message;
     } finally {
-      generate.disabled =
-        !configured ||
-        (state.job && ["queued", "running"].includes(state.job.status));
+      submitting = false;
+      updateGenerateButton();
     }
   });
   const finalForm = document.getElementById("final-report-form"),
@@ -636,9 +683,10 @@
 
   window.MareReport = { refresh: load };
   load().catch((e) => {
-    saveStatus.textContent = e.message;
+    generationStatus.textContent = e.message;
     loading = false;
-    generate.disabled = !configured;
+    ensurePdfOption(false);
+    updateGenerateButton();
   });
   window.addEventListener("beforeunload", (event) => {
     if (dirty) {

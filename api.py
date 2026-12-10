@@ -22,7 +22,7 @@ from authorization import PERMISSIONS, has_permission, role_records
 from indicators import describe_table, DEFAULT_COLUMNS, indicator_csv, load_table, validate_sections, validate_table
 from mip import CATEGORIES
 from references import COLUMNS as REFERENCE_COLUMNS, load_references
-from reporting import SECTIONS, TOKENS, current_report, is_backup
+from reporting import pdf_report_path, SECTIONS, TOKENS, current_report, is_backup
 
 
 def register_api(app, db, run, case, package, ensure_package, now, audit, allocate_case_number, external_reference, sample_archive_password, mark_pending, readiness, review_issues, stages, safe_path, build_archive, report_helpers, asset_helpers, backup_helpers, metrics_data, vt_assessment):
@@ -314,7 +314,7 @@ def register_api(app, db, run, case, package, ensure_package, now, audit, alloca
         return {'settings': {'sample_archive_password': {'configured': True}}}
 
     def case_data(row):
-        return {**{**case_impact.fields(row), 'impact_confirmed': bool(row['impact_confirmed'])}, 'tlp':row['tlp'], 'id': row['id'], 'number': row['number'], 'name': row['name'], 'description': row['description'] or '', 'stage': row['stage'], 'stage_name': app.config.get('MARE_STAGES', ['Not started', 'Malware Analysis', 'Packaging & Delivery', 'Completed'])[row['stage']], 'created': row['created'], 'owner_id': row['owner'], 'owner_name': row['owner_name'], 'creator_id': row['creator'], 'creator_name': row['creator_name'], 'external_system': row['external_system'] or '', 'external_number': row['external_number'] or '', 'owner_active': bool(row['owner_active']), 'report_path': row['report_path'] or ''}
+        return {**{**case_impact.fields(row), 'impact_confirmed': bool(row['impact_confirmed']), 'impact_no_known': bool(row['impact_no_known'])}, 'tlp':row['tlp'], 'id': row['id'], 'number': row['number'], 'name': row['name'], 'description': row['description'] or '', 'stage': row['stage'], 'stage_name': app.config.get('MARE_STAGES', ['Not started', 'Malware Analysis', 'Packaging & Delivery', 'Completed'])[row['stage']], 'created': row['created'], 'owner_id': row['owner'], 'owner_name': row['owner_name'], 'creator_id': row['creator'], 'creator_name': row['creator_name'], 'external_system': row['external_system'] or '', 'external_number': row['external_number'] or '', 'owner_active': bool(row['owner_active']), 'report_path': row['report_path'] or ''}
 
     @api.route('/cases', methods=['GET', 'POST'])
     @require({'GET': 'cases:read', 'POST': 'cases:create'})
@@ -901,7 +901,7 @@ def register_api(app, db, run, case, package, ensure_package, now, audit, alloca
         root = package(case_id)
         path = root/current_report(current, root)
         if kind == 'pdf':
-            path = path.with_suffix('.pdf')
+            path = pdf_report_path(path)
         if not path.is_file() or path.is_symlink():
             abort(404, description='Report file not found.')
         return send_file(path, as_attachment=True, download_name=path.name)

@@ -27,7 +27,8 @@ def convert_docx_to_pdf(source, destination):
     executable = shutil.which('libreoffice') or shutil.which('soffice')
     if not executable:
         raise ValueError(
-            'PDF conversion unavailable: LibreOffice Writer was not found on PATH (expected libreoffice or soffice).')
+            'LibreOffice Writer was not found on the server PATH. Install LibreOffice or uncheck '
+            'Generate PDF automatically to generate the Word report.')
     source = Path(source)
     destination = Path(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -78,6 +79,10 @@ def valid_report_path(value):
 def current_report(c, root):
     value = c['report_path'] if 'report_path' in c.keys() else ''
     return value if value and valid_report_path(value) else OUTPUT
+
+
+def pdf_report_path(word_path):
+    return Path(word_path).with_suffix('.pdf')
 
 
 def is_backup(rel): return any(part.lower() in (

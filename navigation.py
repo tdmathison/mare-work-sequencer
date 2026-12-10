@@ -28,6 +28,7 @@ SECTION_ENDPOINTS = {
         "save_autosave_settings",
         "save_board_view",
         "save_sample_archive_password",
+        "save_completion_destinations",
         "upload_template",
         "download_template",
         "delete_template",

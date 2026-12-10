@@ -1,3 +1,4 @@
+import completion_summary
 import case_tlp
 from base_path import app_url
 from case_queries import CASE_QUERY, CASE_ELIGIBILITY, inventory, inventory_total
@@ -36,7 +37,7 @@ from flask import make_response, Flask, request, session, redirect, render_templ
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
 from reporting import is_backup, OUTPUT, current_report
-from mip import title_date, create_mip, slugify, CATEGORIES, REPORT_TEMPLATE, GUIDANCE, OPTIONAL_TEMPLATES
+from mip import create_mip, mip_archive_name, CATEGORIES, REPORT_TEMPLATE, GUIDANCE, OPTIONAL_TEMPLATES
 from authorization import has_permission, initialize_roles
 import case_impact
 
@@ -251,6 +252,8 @@ with app.app_context():
     migrate_four_stages(db())
     case_impact.initialize(db())
     case_tlp.initialize(db())
+    case_impact.initialize_assessment(db())
+    completion_summary.initialize(db())
     initialize_roles(db())
     if not db().execute("SELECT 1 FROM schema_migrations WHERE name='one-minute-autosave'").fetchone():
         db().execute('UPDATE users SET autosave_minutes=1 WHERE autosave_minutes=5')
@@ -554,7 +557,26 @@ def account():
             return redirect(app_url(saved_destination(app_url('/', internal=True))))
     password = sample_archive_password(
     ) if g.user['role'] == 'Administrator' else None
-    return render_template('account.html', sample_archive_password=password)
+    return render_template('account.html', sample_archive_password=password,
+                           completion_folders=completion_summary.folders(db()) if password is not None else {},
+                           completion_destinations=completion_summary.DESTINATIONS)
+
+
+@app.post('/settings/completion-destinations')
+@admin
+def save_completion_destinations():
+    try:
+        values = [(name, completion_summary.normalize_destination(request.form.get(name, '')))
+                  for name, _ in completion_summary.DESTINATIONS.values()]
+    except ValueError as error:
+        flash(str(error))
+    else:
+        db().executemany(
+            'INSERT INTO site_settings(name,value) VALUES(?,?) '
+            'ON CONFLICT(name) DO UPDATE SET value=excluded.value', values)
+        audit('Updated Case completion summary destinations')
+        flash('Completion summary destinations saved.')
+    return redirect(url_for('account') + '#completion-destinations')
 
 
 @app.post('/settings/default-case-tlp')
@@ -814,7 +836,8 @@ def detail(cid):
     if request.method == 'POST':
         if request.form.get('operation') == 'impact':
             if not has_permission(g.user, 'cases:update', db()): abort(403)
-            incoming = {'impact_confirmed': request.form.get('impact_confirmed') == '1'}
+            incoming = {'impact_confirmed': request.form.get('impact_confirmed') == '1',
+                        'impact_no_known': request.form.get('impact_no_known') == '1'}
             if incoming['impact_confirmed']:
                 incoming.update(impact_type=request.form.get('impact_type'), impact_summary=request.form.get('impact_summary', ''))
             try:
@@ -858,7 +881,14 @@ def detail(cid):
     report_output_paths = [report_path, Path(
         report_path).with_suffix('.pdf').as_posix()]
     can_update_case = has_permission(g.user, 'cases:update', db())
-    return render_template('case.html', can_edit_notes=can_update_case, can_edit_indicators=can_update_case, vt_assessment_enabled=feature_enabled(db(), g.user['id']), dropzone_enabled=feature_enabled(db(), g.user['id'], DROPZONE), manual_sections=report_helpers['manual'](cid), word_report_exists=(root/report_path).exists(), word_report_path=report_path, report_output_paths=report_output_paths, package_view_files=package_view_files, sample_archive_paths=sample_archive_paths, c=c, files=files, ready=readiness(cid), export_files=export_files, raw_files=[f for f in files if not f['dir'] and raw_package_file(f['path'])], issues=review_issues(cid), completion=completion_items(cid), draft=draft, notes=db().execute('SELECT * FROM notes WHERE case_id=? ORDER BY id DESC', (cid,)).fetchall(), tasks=db().execute('SELECT * FROM tasks WHERE case_id=? ORDER BY id', (cid,)).fetchall(), history=db().execute('SELECT * FROM history WHERE case_id=? ORDER BY id DESC', (cid,)).fetchall(), artifacts={r['path']: r for r in db().execute('SELECT * FROM artifacts WHERE case_id=?', (cid,))}, deferred=db().execute('SELECT * FROM deferred WHERE case_id=? AND resolved=0', (cid,)).fetchall())
+    completion_preview = None
+    if c['stage'] == len(STAGES) - 1 and has_permission(g.user, 'cases:read', db()):
+        try:
+            completion_preview = completion_summary.summary(db(), c, root, lambda: case_sync.snapshot(cid))
+        except Exception:
+            app.logger.exception('Could not load completion summary for Case %s', cid)
+            completion_preview = {'unavailable': True}
+    return render_template('case.html', completion_preview=completion_preview, can_edit_notes=can_update_case, can_edit_indicators=can_update_case, vt_assessment_enabled=feature_enabled(db(), g.user['id']), dropzone_enabled=feature_enabled(db(), g.user['id'], DROPZONE), manual_sections=report_helpers['manual'](cid), word_report_exists=(root/report_path).exists(), word_report_path=report_path, report_output_paths=report_output_paths, package_view_files=package_view_files, sample_archive_paths=sample_archive_paths, c=c, files=files, ready=readiness(cid), export_files=export_files, raw_files=[f for f in files if not f['dir'] and raw_package_file(f['path'])], issues=review_issues(cid), completion=completion_items(cid), draft=draft, notes=db().execute('SELECT * FROM notes WHERE case_id=? ORDER BY id DESC', (cid,)).fetchall(), tasks=db().execute('SELECT * FROM tasks WHERE case_id=? ORDER BY id', (cid,)).fetchall(), history=db().execute('SELECT * FROM history WHERE case_id=? ORDER BY id DESC', (cid,)).fetchall(), artifacts={r['path']: r for r in db().execute('SELECT * FROM artifacts WHERE case_id=?', (cid,))}, deferred=db().execute('SELECT * FROM deferred WHERE case_id=? AND resolved=0', (cid,)).fetchall())
 
 
 @app.post('/cases/<int:cid>/delete')
@@ -1250,9 +1280,7 @@ def build_archive(cid, archive_type, include_samples=False):
     c = case(cid)
     root = ensure_package(cid)
     issues = review_issues(cid)
-    title = re.sub(r'^\d{8}:\s*', '', c['name'])
-    name = title_date(c['name'])+'-MIP-'+slugify(title)+('-RAW' if archive_type ==
-                                                         'raw' else '')+('-MAL' if include_samples else '')
+    name = mip_archive_name(c, archive_type, include_samples)
     from indicators import load_table as load_indicators, refresh_stix_output
     # Explicit archive generation refreshes derived STIX; download GETs stay pure.
     refresh_stix_output(root/'iocs',load_indicators(db,cid)['sections'])
@@ -1317,6 +1345,15 @@ def build_archive(cid, archive_type, include_samples=False):
                 {'path': rel, 'sha256': digest.hexdigest(), 'size': size})
         z.writestr(generated_info(name+'/manifest.json'), json.dumps(manifest, indent=2))
     out.seek(0)
+    if archive_type == 'standard':
+        try:
+            inputs = completion_summary.input_fingerprint(
+                case_sync.snapshot(cid), c, root, 'mip', include_samples)
+            completion_summary.save_export(db(), c, 'mip', {
+                'filename': name + '.zip', 'inputs': inputs, 'include_samples': include_samples,
+            })
+        except (ValueError, OSError):
+            app.logger.exception('Could not track Standard MIP export for Case %s', cid)
     return out, name
 
 

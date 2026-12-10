@@ -1,0 +1,25 @@
+<h2>Completion summary</h2>
+{% if completion_preview.unavailable %}
+<p>The completion summary could not be loaded. Refresh the Case to retry.</p>
+{% else %}
+<p>Destinations are generated from the configured paths and export filenames. Place the exported files there before sharing.</p>
+{% if not completion_preview.ready %}
+<p>Configure both destinations to enable copying.
+{% if user.role == 'Administrator' %}
+<a href="{{url_for('account')}}#completion-destinations">Open Settings → General</a>
+{% endif %}
+</p>
+{% endif %}
+{% if completion_preview.notices %}
+<ul class="muted">
+{% for notice in completion_preview.notices %}<li>{{notice}}</li>{% endfor %}
+</ul>
+{% endif %}
+<label for="completion-summary-preview">Plain-text preview</label>
+<textarea id="completion-summary-preview" rows="8" wrap="off" readonly>{{completion_preview.text}}</textarea>
+{% for label,location in completion_preview.links %}
+<p><a href="{{location}}">Open {{label}}</a></p>
+{% endfor %}
+<button type="button" data-completion-copy {% if not completion_preview.ready %}disabled{% endif %}>Copy summary</button>
+<p class="completion-copy-status muted" data-completion-copy-status role="status"></p>
+{% endif %}

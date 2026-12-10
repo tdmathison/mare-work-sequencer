@@ -79,6 +79,17 @@
 </section>
 {% if user.role=='Administrator' %}{% include 'sample_archive_settings.html' %}{% endif %}
 {% if user.role=='Administrator' %}
+<section class="panel" id="completion-destinations">
+    <h2>Completion summary destinations</h2>
+    <p>Enter the destination folders or base paths where analysts place exported reports and MIP packages. These can be website URLs, network shares (UNC paths), or other storage locations. Both exports can use the same destination.</p>
+    <p class="muted" id="completion-destination-guidance">For websites, use a direct HTTP or HTTPS base URL without credentials, query strings, or fragments.</p>
+    <form method="post" action="{{url_for('save_completion_destinations')}}">{{token(csrf)}}
+        {% for kind,(name,label) in completion_destinations.items() %}
+        <label>{{label}}<input type="text" name="{{name}}" value="{{completion_folders[kind]}}" aria-describedby="completion-destination-guidance"></label>
+        {% endfor %}
+        <button>Save completion summary destinations</button>
+    </form>
+</section>
 <section class="panel"><h2>Default Case TLP</h2><p>Applied to newly created cases. Existing cases keep their saved TLP.</p><form method="post" action="{{request.script_root}}/settings/default-case-tlp">{{token(csrf)}}{{selector(default_case_tlp,'default-case-tlp','Default Case TLP')}}<button>Save Default Case TLP</button></form></section>
 {% endif %}
 {% endblock %}
